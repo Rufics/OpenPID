@@ -170,3 +170,90 @@ number over 20 (D-008 keeps OpenPID's percent). Motor speeds from `eRPM`:
 - The throttle map above 60 s and at other log rates; a log whose length is
   not a whole number of seconds.
 
+## Round W3 (2026-12-04): edition 1.4, and the open ends of W2
+
+By then the web edition's header read "version 1.4" (1.0 on 2026-11-25, 1.4
+on 2026-12-03). Its release notes for 1.1 to 1.4 list two new windows (a PID
+simulator and flight statistics), two more log formats, flight-mode marks
+and new signals in the main window, and two more delays in the spectrum
+window; they name no change to an analysis.
+
+### How it was run
+
+A script pasted into the browser's developer tools walks a plan of states
+(which log, which window, which settings), presses Run, waits until the
+plots stop changing and saves every plot's numbers, the printed texts and
+the values of the controls as one file. The owner chooses the logs once;
+nothing else is done by hand. It reads only what the page shows (its
+elements, its stored settings, the data of its plots), as every round did.
+The script and its plans are kept outside the repository for now (#180).
+
+Two runs: the four logs of W1 again (70 states, 5.5 min), and the seven
+logs of round 19 (58 states, 7 min).
+
+### Edition 1.4 against the rules of 1.0
+
+Computed from the rules above on the same logs and held against the
+numbers of 1.4:
+
+| Window | Compared | Agrees to |
+|---|---|---|
+| Spectrum | 96 curves: four logs, the four smoothing levels, three axes, both gyro channels | 2.4·10⁻⁶ dB |
+| Freq × time | the roll map of four logs at the defaults (1 and 2 kHz) | 3.3·10⁻⁶ dB |
+| Step response | 60 mean curves: four logs, the five window lengths, three axes, with the rule of "Max start" below | 1.4·10⁻⁶, every window count |
+| Freq × throttle | 28 amplitude maps of seven logs at 1, 2 and 8 kHz | 5·10⁻⁷ |
+
+Nothing found for 1.0 has changed in 1.4. The filter simulator's printed
+delay of the default low-pass (0.6339 ms) is the same; its other numbers
+were saved and not compared again.
+
+### Found in W3
+
+- **"Max start"** (step response): a window is dropped when its response at
+  0 ms is above the threshold in absolute value, `|r(0)| > 0.1` by default,
+  before the test of the distance to the median. It explains the four
+  curves of the W1 logs at a window of 1 s that the rule of W2 missed, and
+  on `r1-mstart-2k` the window counts at thresholds of 0.05, 0.1, 0.2, 0.5
+  and 1 (yaw, whose response starts near 0.4: none, 5, 12, 306, 306).
+- **A log that is no whole number of seconds** (`n1-len104-2k`, 10.4 s):
+  the stretch ends at `T − 1` with `T = n/fs`: samples 2000 … 18800. Out
+  is not rounded to a second.
+- **Segments at other log rates**: 0.3 s (300, 600, 2400 samples at 1, 2,
+  8 kHz), zero-padded to the next power of two (512, 1024, 4096 points) in
+  both maps.
+- **Freq × throttle above 60 s**: the segments are 0.3 s apart, at 1 and at
+  8 kHz (0.06 s up to 20 s and 0.1 s up to 60 s, as in W2). The Gaussian of
+  the smoothing treats what lies beyond the map's edges as zero.
+- **The printed mean and peak of the throttle map** cover the rows from a
+  tenth of the Nyquist frequency up: 100 Hz at 2 kHz, as W2 found, but
+  50 Hz at 1 kHz and 400 Hz at 8 kHz.
+- **"D term raw"** (freq × time): on `k1-dterm-2k`, where the logged D term
+  is exactly −10 (roll) and −25 (pitch) times the change of the filtered
+  gyro, its map has the levels of the logged D term's map. The factor is
+  the one that carries the gyro's change onto the logged D term; it is not
+  a gain of the header (D 30 and 34, D max 40 and 46). How it is fitted on
+  a log where the D term is filtered was not asked.
+- **"Filt. delay"** (spectrum): on `f1-fdelay-2k` it shows 2.50 ms for a
+  filtered gyro exactly 2.5 ms late, 1.13 ms for a first-order low-pass at
+  100 Hz (1.59 ms at low frequencies), 2.00 ms for a D term 2 ms late, and
+  nothing on the axis without a delay. The values lie on a grid of
+  0.125 ms. The release notes call the method a cross-correlation; its
+  details were not identified.
+
+### Not settled after W3
+
+- The level of the motor noise column: on `m1-mnoise-2k` (white noise of
+  0.004 (deg/s)²/Hz) it reads −28.1 … −28.2 dB on the floor and −21.0 and
+  −21.2 dB where a tone of 20 deg/s lies within ±20 Hz of a harmonic.
+- The delay column's method, and its three other settings (they show
+  nothing on logs without stick moves).
+- The step response's smoothing levels (they change the window counts) and
+  "Y-correction" (on `r1-mstart-2k` it lifts Peak from 0.887, 1.002 and
+  0.772 to 1.018, 1.026 and 1.064 and keeps the counts).
+- The smoothing of the throttle map as a density ("PSD"): its printed
+  numbers follow the rule of W2 to their digits, the smoothed cells were
+  not reproduced in this round.
+- The main window: its lines are thinned to about 800 points for the
+  screen, so they are not the log's samples.
+- The two new windows.
+
