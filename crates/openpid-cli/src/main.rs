@@ -16,7 +16,7 @@ USAGE:
     openpid decode <file> [--session N] [--out <path>] [--scaled]
     openpid run <analysis> [<file>] [--project <p.openpid.json>] [--session N] [--epoch A..B]
                 [--axis roll|pitch|yaw] [--channel KEY] [--out <path>] [--png <path>]
-                [--method curve|density] [--smoothing LEVEL]
+                [--method division|wiener|curve|density] [--smoothing LEVEL]
     openpid sliders <file> [--session N] [--set KEY=VALUE,...] [--json]
     openpid diff <fileA> <fileB> [--session N] [--session-b M] [--json] [--cli]
     openpid gen [<spec.json>] [--out synthetic.csv] | gen --example
@@ -29,7 +29,11 @@ COMMANDS:
              --scaled writes the canonical channels in physical units instead.
 
     run      Run an analysis and print its result as JSON. Analyses:
-             step            step response (needs --axis, default roll)
+             step            step response (needs --axis, default roll): the mean curve,
+                             its `metrics` with the `verdicts` on them, and its
+                             `performance`: rise time (10 % to 90 % of 1), bandwidth,
+                             sensitivity peak and its frequency, phase margin and
+                             crossover frequency (null where the curve gives none)
              psd             spectrum of --channel: the smoothed curve of the whole log
                              (--method curve, the default) or Welch's power spectral
                              density (--method density)
@@ -77,11 +81,15 @@ OPTIONS:
                   take-off and landing (throttle / motor rpm), `active` takes
                   the most active 20 s (stick input)
     --axis AXIS   roll, pitch or yaw
-    --method M    psd: `curve` is one transform of the whole analysis window, zero-padded
-                  to a power of two, with its decibels smoothed, as the reference
-                  tool's web edition draws it; `density` is Welch's averaged power
-                  density
-    --smoothing L psd, curve: a moving average of the decibels over low (51 points),
+    --method M    step: `division` (the default) is the gyro's spectrum divided by
+                  the setpoint's in windows of 2 s, as the reference tool computes it;
+                  `wiener` is OpenPID's former estimate with a cut-off
+                  psd: `curve` (the default) is one transform of the whole analysis
+                  window, zero-padded to a power of two, with its decibels smoothed,
+                  as the reference tool's web edition draws it; `density` is Welch's
+                  averaged power density
+    --smoothing L step, division: off (default), low, medium or high, of the gyro
+                  psd, curve: a moving average of the decibels over low (51 points),
                   medium (151, the default), high (301) or max (601)
     --json        Machine-readable output
     --session-b M diff: session index in the second file (default: --session)
@@ -483,6 +491,35 @@ fn parse_axis(s: Option<&str>) -> Result<openpid_core::Axis, String> {
     }
 }
 
+/// The method of `run step`: `--method`, or the project's.
+fn step_method(
+    arg: Option<&str>,
+    default: openpid_analysis::StepMethod,
+) -> Result<openpid_analysis::StepMethod, String> {
+    match arg {
+        None => Ok(default),
+        Some("division") => Ok(openpid_analysis::StepMethod::Division),
+        Some("wiener") => Ok(openpid_analysis::StepMethod::Wiener),
+        Some(other) => Err(format!("unknown method {other}: division or wiener")),
+    }
+}
+
+/// The smoothing level of `run step`: `--smoothing` by its name, or the
+/// project's.
+fn step_smoothing(arg: Option<&str>, default: usize) -> Result<usize, String> {
+    let levels = openpid_analysis::step_windows::SMOOTHING;
+    let Some(name) = arg else {
+        return Ok(default);
+    };
+    levels
+        .iter()
+        .position(|(level, _)| *level == name)
+        .ok_or_else(|| {
+            let names: Vec<&str> = levels.iter().map(|(level, _)| *level).collect();
+            format!("unknown smoothing level {name}: {}", names.join(", "))
+        })
+}
+
 fn cmd_run(args: &Args) -> Result<(), String> {
     use openpid_analysis::{Analysis, AnalysisCtx, Epoch};
     let analysis = args
@@ -568,7 +605,14 @@ fn cmd_run(args: &Args) -> Result<(), String> {
     let mut grid: Option<openpid_core::analysis::Grid2D> = None;
     let json = match analysis {
         "step" => {
-            let p = openpid_analysis::StepParams { axis, ..base.step };
+            let method = step_method(args.method.as_deref(), base.step.method)?;
+            let smoothing = step_smoothing(args.smoothing.as_deref(), base.step.smoothing)?;
+            let p = openpid_analysis::StepParams {
+                axis,
+                method,
+                smoothing,
+                ..base.step
+            };
             let out = openpid_analysis::StepAnalysis
                 .run(&ctx, &p)
                 .map_err(|e| e.to_string())?;

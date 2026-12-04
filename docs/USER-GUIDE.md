@@ -137,7 +137,8 @@ parameters is computed once on the worker thread, so switching tabs is instant.
 
 ## 3. Step response
 
-Roll, pitch and yaw are stacked, each with its Peak and Latency plots; the
+Roll, pitch and yaw are stacked, each with two narrow plots to its right
+(Peak and Latency, or another pair chosen with **Plots** in the panel); the
 controls are in the panel on the right. Under the plots, one line: **Details**,
 a pill per log ("A 3/3 axes" with its worst mark; hover for the axes without
 enough data) and the Advice line. **Details** opens the **verdict table** (closed
@@ -161,25 +162,58 @@ lines. When Advice has a PID proposal for this axis, a line "Advice: A roll D
 
 ![Step response](screenshots/step.png)
 
-The response to a unit step, setpoint → gyro, by Wiener deconvolution (DESIGN
-§6.2): the epoch is cut into windows, windows with little stick input are
-dropped, the rest are averaged with the input amplitude as the weight,
-separately for **low** (< `high input`) and **high** inputs. The histogram
-below shows the spread of the individual windows.
+The response to a unit step, setpoint → gyro (DESIGN §6.2). The epoch is cut
+into windows of 2 s (the **Window** field), one every fortieth of a window
+(0.05 s), from its first sample to its last; in each the gyro's spectrum is
+divided by the setpoint's; a window counts when the stick was 20 °/s from its
+centre on average, its response stays between 0.5 and 1.5 after 150 ms, it starts
+within 0.1 of zero (**Max start**), and
+(**Dist. to median**) the level it settles at is not far from that of the
+other windows; the curve is the mean of those windows, and `n` in the legend
+is their number. This is what the web edition 1.0 of the reference tool
+computes, and the same numbers come out: on logs of known content the curve,
+the window count and the SR latency agree with it to the last digit it draws.
+The Peak is the highest point of the whole curve, and its bar the spread of
+the windows' own highest points. The reference tool looks for both in the
+first 150 ms only, so the two agree for a response that tops before that, and
+for a slower one OpenPID shows the real top where the reference tool shows
+the value at 150 ms. To compare with it on a log, set the epoch to what it
+analyses: from 1 s to one second before the end.
 
 The control panel on the right (hover any field for its explanation):
 
 | Field | What it does | Default |
 |---|---|---|
-| Smoothing | moving average over the mean response: off / low / medium / high (0 / 10 / 20 / 40 ms) | off |
-| Latency | what the Latency plots show: SR latency (time to 50 %) or SP-gyro delay (xcorr) | SR latency |
+| Smoothing | of the gyro, before the response is computed: off / low / medium / high (a local regression over 1 / 5 / 11 / 21 samples). It brings back windows that noise had dropped and blurs a sharp step | off |
+| Plots | the pair of numbers the two narrow plots beside each response show, one point per log (below) | Peak \| Latency |
 | Y max | upper end of the response axis | 1.5 |
-| Y correction | normalise every window on its settled tail | off |
 | Raw responses | the individual windows behind the mean, as a density | off |
-| Window | window length, s | 2 |
-| Cut-off | deconvolution cut-off, Hz (higher = more noise) | 25 |
-| Min input | minimum setpoint peak in a window, °/s | 80 |
-| High input | boundary between the low and high groups, °/s | 500 |
+| Method | windowed division (above), or Wiener with cut-off: OpenPID's former estimate, which rounds a sharp response and reads a peak a little high | windowed division |
+| Window | length of each window the response is computed on (1 to 5 s in the reference tool's list) | 2 s |
+| Max start | windowed division: a window counts only when its response at 0 ms lies within this of zero, either side, as in the web edition of the reference tool. On most logs it drops a few windows of a thousand; a craft whose gyro moves in the same sample as the stick (feedforward straight into the gyro) needs a higher value | 0.1 |
+| Dist. to median | windowed division: a window counts only when the mean of its response from 150 ms on lies within three scaled median absolute deviations (1.4826 × the median distance) of the median of the windows that passed the other tests, as in the web edition of the reference tool. Off takes every window that stays between 0.5 and 1.5 (version 0.94 of the reference tool) | on |
+
+With **Wiener with cut-off** the panel also has: Smoothing as a moving average
+over the mean (0 / 10 / 20 / 40 ms), Y correction (normalise every window on
+its settled tail), Window (2 s), Cut-off (25 Hz), Min input (the setpoint
+peak a window needs, 80 °/s) and High input (500 °/s: windows above it are
+drawn as a separate "high input" curve).
+
+The pairs of **Plots** (hover the list or an entry for the same in short;
+DESIGN §6.2, "Performance numbers"):
+
+| Pair | What the two plots show |
+|---|---|
+| Peak \| Latency | the peak of the mean response and the SR latency (the mean over the windows of each window's time to 0.5), each with its spread over the windows as a bar |
+| Latency \| SP-gyro delay | the SR latency and the delay from setpoint to gyro by cross-correlation |
+| Rise time \| Bandwidth | the time the mean response takes from 10 % to 90 % of 1 (of the setpoint, not of where the curve settles), and the frequency at which the closed loop falls to −3 dB: up to there the gyro follows the stick. A faster quad has a shorter rise and a wider bandwidth |
+| Sensitivity peak \| freq | the most the loop amplifies a disturbance (a gust, prop wash) and the frequency at which it does. Below 4 dB (the amber line) is comfortable; from 6 dB (the red line) a disturbance comes out doubled and the stability margin is too small: too much gain for the delay in the loop |
+| Phase margin \| Crossover | how far the open loop's phase is from −180° at the frequency where its gain is 0 dB, and that frequency. The smaller the margin, the nearer the loop is to oscillating; as a rule of thumb 45° and more is comfortable, and under 30° the response rings |
+
+These five numbers and the rise time are read from the mean curve alone, so
+they move with it (smoothing, the epoch), and a log with too few windows
+gives unsteady ones. A number the curve does not give (a response that never
+reaches 0.9, a loop gain that never comes down) has no point.
 
 The metrics: `rise` 10–90 %, `delay (50 %)` the first crossing of half the
 settled value, `latency (xcorr)` the lag of the setpoint ↔ gyro
@@ -533,7 +567,7 @@ with a new log.
 |---|---|
 | Log viewer | `openpid info <log>`, `openpid decode <log> --scaled` |
 | Log check | `openpid info <log>`: the `fitness` block (the `fitness` field with `--json`) |
-| Step response | `openpid run step <log> --axis pitch --epoch 2..12` (`--json` carries `verdicts` against the project's targets, or the defaults) |
+| Step response | `openpid run step <log> --axis pitch --epoch 2..12` (`--json` carries `verdicts` against the project's targets, or the defaults, and `performance`: `rise_ms`, `bandwidth_hz`, `sensitivity_db`, `sensitivity_hz`, `phase_margin_deg`, `crossover_hz`) |
 | Spectrum | `openpid run psd <log> --channel gyro.raw.roll` (`--method density` for the power density, `--smoothing high` for another level of the curve: low, medium, high or max) |
 | Freq × throttle | `openpid run thr-heatmap <log> [--png out.png]` |
 | Freq × time | `openpid run stft <log> --channel motor.0` |
@@ -582,7 +616,7 @@ the table is updated with it.
 |---|---|
 | "no unfiltered gyro in this log" | Enable `gyroUnfilt` in the blackbox fields (BF 4.5+) or `debug_mode = GYRO_SCALED`; on ArduPilot `INS_LOG_BAT_MASK`. |
 | No RPM overlay | The log has no eRPM (DShot telemetry off). The speed can be estimated (`run rpm`). |
-| Step response: "none of N windows had stick input" | The epoch has no manoeuvres, or `Min input` is too high; pick a span with stick movement. |
+| Step response: "in none of N windows was the stick 20 deg/s from its centre" | The epoch has no manoeuvres; pick a span with stick movement. |
 | Freq × throttle almost empty | A short flight or a narrow throttle range: look at the segments-per-bin strip. |
 | The log opened with "corrupt frames" in Setup info | Corrupt frames are skipped; many of them point at the card or the log rate (see docs/BLACKBOX-VERSIONS.md). |
 | ArduPilot: a stair-stepped setpoint | `RATE`/`PIDR` are written at 10 Hz; enable `ATTITUDE_FAST` and `PID` in `LOG_BITMASK`. |

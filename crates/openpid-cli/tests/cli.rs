@@ -31,6 +31,7 @@ fn run(args: &[&str]) -> (bool, String, String) {
 fn help_and_version() {
     let (ok, out, _) = run(&["--help"]);
     assert!(ok && out.contains("USAGE"));
+    assert!(out.contains("`performance`: rise time"), "{out}");
     let (ok, out, _) = run(&["--version"]);
     assert!(ok && out.starts_with("openpid "));
     let (ok, _, err) = run(&[]);
@@ -225,6 +226,59 @@ fn run_analyses() {
     let v: serde_json::Value = serde_json::from_str(&out).expect("json");
     let verdicts = v["verdicts"].as_array().expect("verdicts in the step JSON");
     assert_eq!(verdicts.len(), 7);
+    // the performance numbers of the mean curve, by their names
+    let performance = v["performance"].as_object().expect("performance");
+    let mut keys: Vec<&str> = performance.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "bandwidth_hz",
+            "crossover_hz",
+            "phase_margin_deg",
+            "rise_ms",
+            "sensitivity_db",
+            "sensitivity_hz",
+        ]
+    );
+    let number = |key: &str| performance[key].as_f64().unwrap_or_else(|| panic!("{key}"));
+    // yaw of this flight: 0.1 to 0.9 of 1 in 13.6 ms, the loop follows to
+    // 21.7 Hz and amplifies a disturbance by 3.6 dB at most
+    assert!((10.0..20.0).contains(&number("rise_ms")), "{performance:?}");
+    assert!((15.0..30.0).contains(&number("bandwidth_hz")));
+    assert!((2.0..6.0).contains(&number("sensitivity_db")));
+    assert!(number("sensitivity_hz") < 150.0);
+    assert!((30.0..70.0).contains(&number("phase_margin_deg")));
+    assert!(number("crossover_hz") < number("bandwidth_hz"));
+    // the rise time of the verdicts is another reading, in whole samples
+    assert!(v["metrics"]["rise_time_ms"].is_number());
+    // the division by default; smoothing of the gyro changes the windows
+    assert_eq!(v["method"], "division");
+    let used = |extra: &[&str]| {
+        let mut args = vec!["run", "step", sharp, "--epoch", "auto", "--axis", "yaw"];
+        args.extend(extra);
+        let (ok, out, err) = run(&args);
+        assert!(ok, "{err}");
+        let v: serde_json::Value = serde_json::from_str(&out).expect("json");
+        (v["method"].to_string(), v["windows_used"].as_u64().unwrap())
+    };
+    let (_, plain) = used(&[]);
+    let (method, smoothed) = used(&["--smoothing", "high"]);
+    assert_eq!(method, "\"division\"");
+    // it brings back windows that noise had dropped, and the distance to
+    // the median leaves out others: 52 of 54 here
+    assert_ne!(smoothed, plain, "{smoothed} of {plain}");
+    let (method, wiener) = used(&["--method", "wiener"]);
+    assert_eq!(method, "\"wiener\"");
+    assert!(wiener > 0 && wiener != plain, "{wiener} and {plain}");
+    // the other estimate carries the numbers of its own curve
+    let (ok, out, err) = run(&[
+        "run", "step", sharp, "--epoch", "auto", "--axis", "yaw", "--method", "wiener",
+    ]);
+    assert!(ok, "{err}");
+    let w: serde_json::Value = serde_json::from_str(&out).expect("json");
+    assert!(w["performance"]["bandwidth_hz"].is_number());
+    assert_ne!(w["performance"], v["performance"]);
     assert!(
         verdicts
             .iter()
@@ -233,7 +287,17 @@ fn run_analyses() {
     );
     // gentle stick inputs: not enough data at the default threshold
     let (ok, _, err) = run(&["run", "step", f, "--epoch", "auto"]);
+    assert!(
+        !ok && err.contains("was the stick 20 deg/s from its centre"),
+        "{err}"
+    );
+    // ... nor for the former estimate, at its own threshold
+    let (ok, _, err) = run(&["run", "step", f, "--epoch", "auto", "--method", "wiener"]);
     assert!(!ok && err.contains("above 80 deg/s"), "{err}");
+    let (ok, _, err) = run(&["run", "step", f, "--method", "curve"]);
+    assert!(!ok && err.contains("division or wiener"), "{err}");
+    let (ok, _, err) = run(&["run", "step", f, "--smoothing", "low-med"]);
+    assert!(!ok && err.contains("off, low, medium, high"), "{err}");
     let (ok, _, err) = run(&["run", "step", f, "--epoch", "active"]);
     assert!(!ok && err.contains("shorter than 20 s"), "{err}");
     let short = log("betaflight-4.5.1-two-sessions.bbl");
@@ -433,7 +497,7 @@ fn run_takes_the_log_and_parameters_from_a_project() {
     std::fs::write(
         &project,
         format!(
-            r#"{{"version":1,"slots":[{{"path":"{}","session":0,"epoch":{{"start_s":2.0,"end_s":8.0}}}}],"axis":"pitch","step":{{"cutoff_hz":40.0,"window_s":1.5,"min_input":20.0}}}}"#,
+            r#"{{"version":1,"slots":[{{"path":"{}","session":0,"epoch":{{"start_s":2.0,"end_s":8.0}}}}],"axis":"pitch","step":{{"method":"wiener","cutoff_hz":40.0,"window_s":1.5,"min_input":20.0}}}}"#,
             log.to_str().unwrap().replace('\\', "/")
         ),
     )
@@ -448,7 +512,7 @@ fn run_takes_the_log_and_parameters_from_a_project() {
     std::fs::write(
         &whole_project,
         format!(
-            r#"{{"version":1,"slots":[{{"path":"{}","session":0}}],"axis":"pitch","step":{{"min_input":20.0}}}}"#,
+            r#"{{"version":1,"slots":[{{"path":"{}","session":0}}],"axis":"pitch","step":{{"method":"wiener","min_input":20.0}}}}"#,
             log.to_str().unwrap().replace('\\', "/")
         ),
     )
