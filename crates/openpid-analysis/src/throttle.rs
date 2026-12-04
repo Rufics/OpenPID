@@ -58,7 +58,11 @@ pub const MIN_VALID_PERCENT: usize = 90;
 /// Number of throttle columns; column `j` (0-based) is drawn from `j` to
 /// `j + 1` percent.
 pub const COLUMNS: usize = 100;
-/// The printed mean and peak count the rows of this frequency and up, Hz.
+/// The printed mean and peak count the rows of this frequency and up, Hz,
+/// at every log rate. The web edition of the reference tool counts from a
+/// tenth of the Nyquist frequency up, which is 100 Hz at 2 kHz only (50 Hz
+/// at 1 kHz, 400 Hz at 8 kHz; round W3). The band is kept in hertz here,
+/// so that logs of different rates compare (decision D-017 = B).
 pub const BAND_FROM_HZ: f64 = 100.0;
 /// The top of the frequency axis in the view below 100 Hz, Hz.
 pub const LOW_VIEW_TOP_HZ: f64 = 100.0;

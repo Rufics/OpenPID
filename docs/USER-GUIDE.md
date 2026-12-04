@@ -264,6 +264,12 @@ How to read it:
   is quieter overall or when less of the throttle range was flown (an empty
   bin counts as 0, in decibels as −40 dB); the peak is the strongest spot,
   usually a motor line or a resonance, and falls with a higher smoothing.
+  The band starts at 100 Hz whatever the logging rate, so that a log of
+  4 kHz compares with one of 2 kHz. The web edition of the reference tool
+  starts at a tenth of half the logging rate instead (50 Hz on a 1 kHz log,
+  100 Hz at 2 kHz, 400 Hz at 8 kHz): on a 2 kHz log the two programs print
+  the same numbers, on any other log different ones, although the maps
+  themselves are the same.
   Compare them between maps of the same smoothing and view: prefilt against
   gyro for what the filters remove, one log against another for what a change
   did.
