@@ -303,7 +303,7 @@ Taken by the owner on 2026-11-11:
 | Options | **A.** As the web edition: the test, with its threshold of 0.1 as a setting beside the other window tests. **B.** Keep OpenPID's windows and say in the user guide where the web edition counts fewer. **C.** The test as a setting that is off by default |
 | Recommendation | A: D-015 follows the web edition, the test moves a real log's curve by a few thousandths at most, and a setting lets a user who has feed-through in the response raise it, as in the web edition |
 | The owner's decision | **A** (2026-12-04): the test, with its threshold as a setting |
-| Carried out by | not yet |
+| Carried out by | #206 (stacked on #188): on `r1-mstart-2k` the windows that count are the web edition's 308, 308 and 5 |
 
 ### D-017 Freq × throttle: the rows the printed mean and peak cover
 
@@ -318,7 +318,7 @@ Taken by the owner on 2026-11-11:
 | Options | **A.** As the web edition: from a tenth of Nyquist up. **B.** Keep 100 Hz at every rate and say in the user guide that the web edition's numbers differ on logs that are not 2 kHz. **C.** Keep 100 Hz and print the band beside the numbers |
 | Recommendation | B. The numbers are there to compare logs, and a band fixed in hertz compares a log of 4 kHz with one of 2 kHz; the web edition's band at 8 kHz starts above the first motor harmonic of most craft. The difference is one line in the guide |
 | The owner's decision | **B** (2026-12-04): 100 Hz at every log rate; the difference goes into the user guide |
-| Carried out by | not yet |
+| Carried out by | #207 (stacked on #195): the user guide, the design document |
 
 The open points at the end of [INVENTORY.md](INVENTORY.md) concern OpenPID's
 own mathematics. Whether one of them becomes an entry here is the owner's
