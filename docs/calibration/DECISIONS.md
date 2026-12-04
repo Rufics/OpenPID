@@ -290,6 +290,36 @@ Taken by the owner on 2026-11-11:
 | The owner's decision | **A** (2026-11-27) |
 | Carried out by | Every part against the web edition's own numbers on the probe logs of rounds W1 and W2: the spectrum curve #187 (132 curves to 2.4·10⁻⁶ dB); the step response #188, merged into #193 and #194 (every window count of 24 axes, the curves to 1.6·10⁻⁶; #193 keeps its own Peak, D-003 = B); the map against time #196 (62 maps to 0.0005 dB); the map against throttle #195 (105 maps to 6.3·10⁻⁶, 210 printed numbers to their digits); the filter simulator #197 (97 printed delays and lags to their digits; the simulated gyro keeps the firmware's per-harmonic RPM fade, the curves take the web edition's); "Without the first and last second" #200 (samples `fs … n − fs`, no short-log rule); the main window's line smoothing #199 (every level to 1.5·10⁻⁵). Since W2 the web edition agrees with OpenPID's own choices of D-009 (the sign of PID error) and D-014 (a map of a short stretch) |
 
+### D-016 Step response: windows whose response starts off zero ("Max start")
+
+| Field | |
+|---|---|
+| Id | D-016 |
+| Area | Step response (S1): which windows count |
+| Probe | round W3 (2026-12-04): `r1-mstart-2k` of round 19 at thresholds of 0.05, 0.1, 0.2, 0.5 and 1, and the four logs of W1 at the five window lengths ([web.md](web.md)) |
+| The reference tool shows | a window is left out when its response at 0 ms is above "Max start" in absolute value (0.1 by default), before the test of the distance to the median. On `r1-mstart-2k` yaw, whose response starts near 0.4, 5 windows of 306 count at 0.1, 12 at 0.2 and all 306 from 0.5 on, none at 0.05. On the logs of W1 the test acts at a window of 1 s only: 831, 809, 798 and 1666 windows where the other tests keep 840, 839, 799 and 1670 |
+| OpenPID shows | no such test (`step_windows` of #188: the stick's mean, the settled band, the distance to the median). Its curve is the web edition's to 1.4·10⁻⁶ on 56 of the 60 curves of the W1 logs and 0.0003 … 0.006 off on the four above; on a response that starts off zero it keeps the windows the web edition drops (yaw of the probe: 306 against 5) |
+| The exact value | none for the test itself. The probe's yaw is half feed-through by construction, so its true response does start at 0.5: the windows the test drops are correct ones |
+| Options | **A.** As the web edition: the test, with its threshold of 0.1 as a setting beside the other window tests. **B.** Keep OpenPID's windows and say in the user guide where the web edition counts fewer. **C.** The test as a setting that is off by default |
+| Recommendation | A: D-015 follows the web edition, the test moves a real log's curve by a few thousandths at most, and a setting lets a user who has feed-through in the response raise it, as in the web edition |
+| The owner's decision | open |
+| Carried out by | — |
+
+### D-017 Freq × throttle: the rows the printed mean and peak cover
+
+| Field | |
+|---|---|
+| Id | D-017 |
+| Area | Freq × throttle (T1): the two numbers printed on a map |
+| Probe | round W3 (2026-12-04): `t3-thr61-1k` and `t4-thr61-8k` of round 19, `e1-spec-1k` of round 17 ([web.md](web.md)) |
+| The reference tool shows | the mean and the peak over the rows from a tenth of the Nyquist frequency up: 100 Hz at 2 kHz (what W2 found, on logs of 2 kHz), 50 Hz at 1 kHz, 400 Hz at 8 kHz. At 8 kHz a tone of 10 deg/s at 200 Hz, the brightest line of the map, is not in the printed peak: 0.00864 where the rows from 100 Hz up give 1.48 |
+| OpenPID shows | the rows of 100 Hz and up at every log rate (`BAND_FROM_HZ` of #195): the web edition's numbers at 2 kHz, others at 1 kHz (a mean of 0.0281 against 0.0259) and at 4 and 8 kHz (a mean of 0.00542 against 0.00331, a peak of 1.24 against 0.883). The maps themselves agree at every rate, to 5·10⁻⁷ |
+| The exact value | none: which band the two numbers sum up. Motor noise lies at the same frequencies in hertz whatever the log rate |
+| Options | **A.** As the web edition: from a tenth of Nyquist up. **B.** Keep 100 Hz at every rate and say in the user guide that the web edition's numbers differ on logs that are not 2 kHz. **C.** Keep 100 Hz and print the band beside the numbers |
+| Recommendation | B. The numbers are there to compare logs, and a band fixed in hertz compares a log of 4 kHz with one of 2 kHz; the web edition's band at 8 kHz starts above the first motor harmonic of most craft. The difference is one line in the guide |
+| The owner's decision | open |
+| Carried out by | — |
+
 The open points at the end of [INVENTORY.md](INVENTORY.md) concern OpenPID's
 own mathematics. Whether one of them becomes an entry here is the owner's
 call.
