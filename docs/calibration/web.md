@@ -257,3 +257,86 @@ were saved and not compared again.
   screen, so they are not the log's samples.
 - The two new windows.
 
+
+## Round W4 (2026-12-04): the settings of every window, by script
+
+The second step after W3: what W2 found by hand at the defaults, asked again
+on edition 1.4 at every level and at the log rates W2 did not have. One run
+of the script of W3: twelve probe logs of rounds 4 and 16 to 18 (`bf27516`;
+1, 2, 4 and 8 kHz), 145 states, 11 min.
+
+### Agreement with the rules
+
+| Window | Compared | Agrees to |
+|---|---|---|
+| Spectrum | 4 and 8 kHz (four logs), the four smoothing levels, the view below 100 Hz | 2.4·10⁻⁶ dB |
+| Spectrum, the choice of signal | gyro, unfiltered gyro, P, D and F term, setpoint and debug: each is the log's channel of that name | 2.4·10⁻⁶ dB |
+| Freq × time | the three frequency levels besides the default (3, 11 and 21 rows; 5 at "Medium"), the four time levels (1, 2, 5 and 10 columns per segment), 4 kHz, eight signals | 6·10⁻⁶ dB |
+| Freq × throttle, amplitude | the five smoothing levels on six maps each, 4 kHz (steps of 0.1 s), a log of 63 s (steps of 0.3 s) | 7·10⁻⁷ |
+| Freq × throttle, density | the same five levels, 4 kHz and 63 s | 3·10⁻⁶ dB |
+| Step response | 81 mean curves: 1, 2, 4 and 8 kHz, the five window lengths, the least input at 50 deg/s, the band's width at 0.5, its start at 100 ms, the median test off and at k = 1 | 2·10⁻⁶, every window count |
+| Step response, "Raw" | every kept window of one log (2115 windows, drawn every 2 ms) | 6·10⁻⁸ |
+
+### Found in W4
+
+- **The throttle map's five smoothing levels**: level `n` of 1 to 5 is a
+  Gaussian (σ = 4 cells) of `n` rows by `5·n` columns centred on
+  `(size − 1) / 2`; an even kernel reaches one cell further up and to the
+  right than down and to the left. This is the rule of 0.94 that OpenPID
+  has.
+- **The throttle map as a density** ("PSD"), not reproduced in W2 and W3: a
+  cell is the mean over its segments of each segment's decibels (not the
+  decibels of the mean power), with the first and the last row halved as in
+  the spectrum; a column without segments and everything beyond the map's
+  edges count as −40 dB. Again the rule OpenPID has.
+- **The printed mean and peak in the view below 100 Hz** cover the rows
+  between the two limit fields (20 and 60 Hz by default, both ends
+  included), not the rows from a tenth of Nyquist up.
+- **Freq × time**: the view below 100 Hz only cuts the rows; a signal that
+  is zero throughout is drawn at −120 dB.
+- **"SR Peak"** is the highest value of the mean response in its first
+  150 ms, also with the steady state set to start at 100 ms. **"SR
+  Latency"** is the mean over the kept windows of the time of the first
+  sample at or above 0.5, counted from one and less a millisecond, at 1, 2,
+  4 and 8 kHz. Both are the rules OpenPID has.
+- **"Rise Time"** is the time between the mean response crossing 0.1 and
+  0.9 (straight lines between samples); nothing is shown when it never
+  reaches 0.9.
+- **"±σ"** is the mean response plus and minus the population deviation of
+  the kept windows at each sample.
+- **"Y-correction"** divides the mean response by its own mean from 150 ms
+  on, so that it settles at 1; the windows, their count and the "Raw"
+  traces stay as they were.
+- **"Smooth"** of the step response: the filtered gyro is averaged over
+  5, 11 and 21 samples around each sample ("Low", "Medium", "High") before
+  the windows are cut; with it every raw window of `d3-win-2k` (2 kHz)
+  agrees to 10⁻⁷, as do the window counts. The sample counts are the ones
+  OpenPID has; other log rates were not asked.
+- **"SP-Gyro Delay"** (spectrum and step response): at 2 kHz, on nine axes
+  of three logs, it is the lag of the highest cross-correlation of setpoint
+  and filtered gyro over the stretch, both less their means and brought to
+  8 kHz by straight lines between samples (a grid of 0.125 ms). At 8 kHz
+  the same rule gives one of three axes; the other two are one step of
+  0.125 ms off. "RC Smooth. Delay" reads 0 on these logs.
+- **"D term raw"** on a log whose D term has nothing to do with the gyro
+  (`i1-chan-2k`): the change of the filtered gyro times 4.00 (roll, exact
+  to 10⁻⁵ dB) and about 1.83 (pitch, within 0.02 dB). With W3: the factor
+  is fitted to the logged D term; how was not found.
+
+### Not settled after W4
+
+- "Bandwidth" and "Sensitivity Peak / Freq" of the step response: their
+  frequencies lie on a grid of 0.977 Hz at 2 kHz (2048 points); computed
+  from the mean response they come out near (sensitivity within 0.1 to
+  0.6 dB) but not equal.
+- "SP-Gyro Delay" at 8 kHz, and "Filt. delay" (empty on these logs).
+- The factor of "D term raw".
+- The motor noise column's level (W3).
+- "D term (unfilt)" of the spectrum: a signal the page derives, as it does
+  "D term raw"; no channel of the log gives its curve. ("I term" on
+  `i1-chan-2k` is zero throughout and drawn at −120 dB.)
+- The flight statistics window: its distributions (100 bins, per cent of
+  time) were saved; a plain count over the stretch did not give them.
+- The filter simulator at fifteen settings: saved, not compared (W2
+  compared the default set).
+- The main window and the PID simulator.
