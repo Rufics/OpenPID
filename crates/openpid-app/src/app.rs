@@ -241,7 +241,12 @@ impl Default for Tools {
         Tools {
             axis: Axis::Roll,
             step: StepParams::default(),
-            psd: PsdParams::default(),
+            // decisions D-001 and D-015: the Spectrum tab draws the curve of
+            // the reference tool's web edition unless the density is asked for
+            psd: PsdParams {
+                method: openpid_analysis::PsdMethod::Curve,
+                ..PsdParams::default()
+            },
             throttle: ThrottleHeatmapParams::default(),
             stft: StftParams::default(),
             filter_sim: FilterSimParams::default(),
@@ -316,6 +321,9 @@ pub struct App {
     pub anchors: HashMap<&'static str, egui::Rect>,
     /// The plots of the current frame by name (`probe.rs`).
     pub probes: crate::probe::Probes,
+    /// The web addresses the user asked to open, oldest first: a test reads
+    /// them, where no browser is started.
+    pub browsed: Vec<String>,
     /// Persisted preferences (Settings tab).
     pub prefs: Prefs,
     /// Where `prefs` are saved; `None` = no config directory, keep them for the session.
@@ -416,6 +424,7 @@ impl App {
             auto_tour: true,
             anchors: HashMap::new(),
             probes: crate::probe::Probes::default(),
+            browsed: Vec::new(),
             prefs,
             prefs_path,
             theme_applied: None,
