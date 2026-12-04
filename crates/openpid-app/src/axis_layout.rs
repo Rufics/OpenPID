@@ -302,6 +302,17 @@ fn step_controls(app: &mut App, ui: &mut Ui) {
         " s",
     );
     if division {
+        panel::drag(
+            ui,
+            tr("Max start"),
+            tr(
+                "a window counts only when its response starts within this of zero, as in the web edition of the reference tool; raise it for a craft whose gyro moves with the stick at once",
+            ),
+            &mut app.tools.step.max_start,
+            0.01,
+            0.0..=5.0,
+            "",
+        );
         panel::check(
             ui,
             &mut app.tools.step.dist_to_median,

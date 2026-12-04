@@ -217,6 +217,7 @@ static UA: &[(&str, &str)] = &[
     ("Master multiplier", "Загальний множник"),
     ("Max", "Макс"),
     ("Max frequency", "Макс. частота"),
+    ("Max start", "Макс. старт"),
     ("Menu", "Меню"),
     ("Method", "Метод"),
     ("Min", "Мін"),
@@ -451,6 +452,10 @@ static UA: &[(&str, &str)] = &[
     (
         "a term of the PID output, in the firmware's units, on the axis rows",
         "складова виходу PID в одиницях прошивки, у рядках осей",
+    ),
+    (
+        "a window counts only when its response starts within this of zero, as in the web edition of the reference tool; raise it for a craft whose gyro moves with the stick at once",
+        "вікно зараховується, лише якщо його відгук починається не далі від нуля, ніж це значення, як у вебверсії еталонного інструмента; збільште для апарата, гіроскоп якого рухається разом зі стіком одразу",
     ),
     (
         "a window counts only when the level its response settles at lies within three scaled median absolute deviations of the median of the other windows, as in the web edition of the reference tool; off takes every window that stays between 0.5 and 1.5",

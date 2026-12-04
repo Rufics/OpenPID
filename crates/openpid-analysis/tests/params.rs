@@ -54,6 +54,10 @@ fn params_hash_by_value() {
             settled_width: 2.0,
             ..Default::default()
         },
+        StepParams {
+            max_start: 0.5,
+            ..Default::default()
+        },
     ] {
         assert_ne!(hash(&a), hash(&other));
     }
@@ -186,6 +190,14 @@ fn validation_and_variants() {
         },
         StepParams {
             settled_width: f64::NAN,
+            ..Default::default()
+        },
+        StepParams {
+            max_start: -0.1,
+            ..Default::default()
+        },
+        StepParams {
+            max_start: f64::NAN,
             ..Default::default()
         },
         StepParams {
