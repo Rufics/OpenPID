@@ -166,7 +166,8 @@ The response to a unit step, setpoint → gyro (DESIGN §6.2). The epoch is cut
 into windows of 2 s (the **Window** field), one every fortieth of a window
 (0.05 s), from its first sample to its last; in each the gyro's spectrum is
 divided by the setpoint's; a window counts when the stick was 20 °/s from its
-centre on average, its response stays between 0.5 and 1.5 after 150 ms, and
+centre on average, its response stays between 0.5 and 1.5 after 150 ms, it starts
+within 0.1 of zero (**Max start**), and
 (**Dist. to median**) the level it settles at is not far from that of the
 other windows; the curve is the mean of those windows, and `n` in the legend
 is their number. This is what the web edition 1.0 of the reference tool
@@ -189,6 +190,7 @@ The control panel on the right (hover any field for its explanation):
 | Raw responses | the individual windows behind the mean, as a density | off |
 | Method | windowed division (above), or Wiener with cut-off: OpenPID's former estimate, which rounds a sharp response and reads a peak a little high | windowed division |
 | Window | length of each window the response is computed on (1 to 5 s in the reference tool's list) | 2 s |
+| Max start | windowed division: a window counts only when its response at 0 ms lies within this of zero, either side, as in the web edition of the reference tool. On most logs it drops a few windows of a thousand; a craft whose gyro moves in the same sample as the stick (feedforward straight into the gyro) needs a higher value | 0.1 |
 | Dist. to median | windowed division: a window counts only when the mean of its response from 150 ms on lies within three scaled median absolute deviations (1.4826 × the median distance) of the median of the windows that passed the other tests, as in the web edition of the reference tool. Off takes every window that stays between 0.5 and 1.5 (version 0.94 of the reference tool) | on |
 
 With **Wiener with cut-off** the panel also has: Smoothing as a moving average

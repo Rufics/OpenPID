@@ -202,6 +202,9 @@ fn the_step_tab_ships_with_the_division_and_draws_what_the_reference_tool_reads(
     // median: it is switched off for them, and on by default
     assert!(ui.app().tools.step.dist_to_median);
     assert!(ui.is_checked("Dist. to median"));
+    // the web edition's limit on where a response starts, as a field
+    assert!(ui.has("Max start"));
+    assert_eq!(ui.app().tools.step.max_start, 0.1);
     ui.check("Dist. to median", false);
     assert!(!ui.app().tools.step.dist_to_median);
     let result = |ui: &mut Ui, axis: Axis| -> (Slot, Arc<Output>) {
@@ -305,6 +308,7 @@ fn the_step_tab_ships_with_the_division_and_draws_what_the_reference_tool_reads(
         assert!(ui.has(field), "{field}");
     }
     assert!(!ui.has("Dist. to median"));
+    assert!(!ui.has("Max start"));
     let (_, wiener) = result(&mut ui, Axis::Roll);
     let Output::Step(w) = wiener.as_ref() else {
         panic!("a step result");

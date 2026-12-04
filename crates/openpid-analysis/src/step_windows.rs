@@ -19,7 +19,8 @@
 //!    response ([`response`]);
 //! 4. a window counts when the stick was off its centre by 20 deg/s or more
 //!    on average ([`stick_moved`]), when its response stays between 0.5
-//!    and 1.5 from 150 ms on ([`settled`]), and when the mean of that part
+//!    and 1.5 from 150 ms on ([`settled`]), when it starts within 0.1 of
+//!    zero ([`starts_low`], "Max start"), and when the mean of the settled part
 //!    of its response lies within three scaled median absolute deviations
 //!    of the median over the windows that passed so far ([`near_median`]);
 //! 5. the curve is the mean of the windows that count, and the latency is
@@ -58,6 +59,10 @@ pub const SETTLED_WIDTH: f64 = 1.0;
 /// How many scaled median absolute deviations the mean of a settled
 /// response may lie from the median of them ("Dist. to median").
 pub const MEDIAN_DISTANCE: f64 = 3.0;
+/// How far from zero the first value of a response may lie ("Max start" in
+/// the web edition of the reference tool): a response that begins higher
+/// is taken for a failed division.
+pub const MAX_START: f64 = 0.1;
 /// The median absolute deviation times this is the standard deviation of a
 /// normal distribution.
 const MAD_SCALE: f64 = 1.4826;
@@ -210,6 +215,12 @@ pub fn settled(response: &[f64], from: usize, width: f64) -> bool {
     response.len() > from && response[from..].iter().all(|v| band.contains(v))
 }
 
+/// Whether a `response` starts within `limit` of zero, the limit included
+/// ("Max start"): its value at 0 ms.
+pub fn starts_low(response: &[f64], limit: f64) -> bool {
+    response.first().is_some_and(|v| v.abs() <= limit)
+}
+
 /// The mean of a `response` from sample `from` on: where it settles.
 fn settled_mean(response: &[f64], from: usize) -> f64 {
     let tail = &response[from.min(response.len())..];
@@ -252,6 +263,9 @@ pub struct Acceptance {
     pub from: usize,
     /// The width of the band around 1 it has to stay in ([`settled`]).
     pub width: f64,
+    /// How far from zero a response may start ([`starts_low`]); `None` for
+    /// no such test.
+    pub max_start: Option<f64>,
     /// How far from the median of the others the mean of a settled
     /// response may lie, in scaled median absolute deviations
     /// ([`near_median`]); `None` for no such test.
@@ -259,12 +273,13 @@ pub struct Acceptance {
 }
 
 impl Acceptance {
-    /// The web edition's limits at `fs`: from 150 ms, 0.5 … 1.5, within
-    /// three deviations of the median.
+    /// The web edition's limits at `fs`: from 150 ms, 0.5 … 1.5, a start
+    /// within 0.1 of zero, within three deviations of the median.
     pub fn at(fs: f64) -> Acceptance {
         Acceptance {
             from: settled_from(fs),
             width: SETTLED_WIDTH,
+            max_start: Some(MAX_START),
             median_distance: Some(MEDIAN_DISTANCE),
         }
     }
@@ -272,6 +287,9 @@ impl Acceptance {
     /// The `windows` that keep these limits, in their order.
     pub fn keep(&self, mut windows: Vec<WindowResponse>) -> Vec<WindowResponse> {
         windows.retain(|w| settled(&w.response, self.from, self.width));
+        if let Some(limit) = self.max_start {
+            windows.retain(|w| starts_low(&w.response, limit));
+        }
         if let Some(distance) = self.median_distance {
             let near = near_median(&windows, self.from, distance);
             let mut near = near.into_iter();
@@ -547,12 +565,59 @@ mod tests {
             .collect()
     }
 
-    /// A window whose response is `level` from the start.
+    /// A window whose response starts at zero and is `level` from the
+    /// next sample on.
     fn flat(index: usize, level: f64) -> WindowResponse {
-        WindowResponse {
-            index,
-            response: vec![level; 1001],
-        }
+        let mut response = vec![level; 1001];
+        response[0] = 0.0;
+        WindowResponse { index, response }
+    }
+
+    #[test]
+    fn a_window_that_starts_off_zero_is_left_out() {
+        // a response that is `start` at 0 ms and 1 from the next sample on
+        let from = |index: usize, start: f64| {
+            let mut w = flat(index, 1.0);
+            w.response[0] = start;
+            w
+        };
+        assert!(starts_low(&[0.1, 1.0], 0.1), "the limit itself counts");
+        assert!(starts_low(&[-0.1, 1.0], 0.1));
+        assert!(!starts_low(&[0.11, 1.0], 0.1));
+        assert!(!starts_low(&[-0.11, 1.0], 0.1), "either side of zero");
+        assert!(!starts_low(&[], 0.1));
+        let fs = 2000.0;
+        let windows = vec![
+            from(0, 0.0),
+            from(1, 0.05),
+            from(2, -0.1),
+            from(3, 0.4),
+            from(4, -0.3),
+        ];
+        let kept = read(windows.clone(), fs, &Acceptance::at(fs));
+        let indices: Vec<usize> = kept.windows.iter().map(|w| w.index).collect();
+        assert_eq!(indices, [0, 1, 2]);
+        // a higher limit takes one more, none of them all
+        let higher = Acceptance {
+            max_start: Some(0.35),
+            ..Acceptance::at(fs)
+        };
+        assert_eq!(read(windows.clone(), fs, &higher).windows.len(), 4);
+        let none = Acceptance {
+            max_start: None,
+            ..Acceptance::at(fs)
+        };
+        assert_eq!(read(windows.clone(), fs, &none).windows.len(), 5);
+        // the test comes before the distance to the median: a window that
+        // starts off zero does not move the median of the others. Nine
+        // windows settle at 1, one at 1.2 that starts at 0.5, one at 1.01.
+        let mut windows: Vec<WindowResponse> = (0..9).map(|i| flat(i, 1.0)).collect();
+        let mut off = flat(9, 1.2);
+        off.response[0] = 0.5;
+        windows.push(off);
+        windows.push(flat(10, 1.01));
+        let kept = read(windows, fs, &Acceptance::at(fs));
+        assert_eq!(kept.windows.len(), 9, "1.01 is far from a median of 1");
     }
 
     #[test]

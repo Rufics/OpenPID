@@ -44,8 +44,8 @@ pub enum StepMethod {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Parameters of [`StepAnalysis`]. With [`StepMethod::Division`] only
-/// `axis`, `smoothing`, `window_s`, `settled_width`, `dist_to_median`,
-/// `median_distance` and the histogram fields are used: the rest of the
+/// `axis`, `smoothing`, `window_s`, `settled_width`, `max_start`,
+/// `dist_to_median`, `median_distance` and the histogram fields are used: the rest of the
 /// rule is that of [`crate::step_windows`].
 #[serde(default)]
 pub struct StepParams {
@@ -75,6 +75,10 @@ pub struct StepParams {
     /// [`StepMethod::Division`]: the width of the band around 1 a window's
     /// response has to stay in from 150 ms on ("SS width", 1: 0.5 … 1.5).
     pub settled_width: f64,
+    /// [`StepMethod::Division`]: a window counts only when its response
+    /// starts within this of zero ("Max start", 0.1): its value at 0 ms,
+    /// either side of zero.
+    pub max_start: f64,
     /// [`StepMethod::Division`]: a window counts only when the mean of its
     /// response from 150 ms on lies within `median_distance` scaled median
     /// absolute deviations of the median of the windows that passed the
@@ -111,6 +115,7 @@ impl Default for StepParams {
             min_input: 80.0,
             settle_range: (0.5, 1.5),
             settled_width: step_windows::SETTLED_WIDTH,
+            max_start: step_windows::MAX_START,
             dist_to_median: true,
             median_distance: step_windows::MEDIAN_DISTANCE,
             high_input: 500.0,
@@ -136,6 +141,7 @@ impl std::hash::Hash for StepParams {
             self.hist_range.0,
             self.hist_range.1,
             self.settled_width,
+            self.max_start,
             self.median_distance,
         ] {
             v.to_bits().hash(state);
@@ -474,6 +480,7 @@ fn division(p: &StepParams, sp: &Prepared, gy: &Prepared) -> Result<StepOutput, 
     let acceptance = step_windows::Acceptance {
         from: step_windows::settled_from(fs),
         width: p.settled_width,
+        max_start: Some(p.max_start),
         median_distance: p.dist_to_median.then_some(p.median_distance),
     };
     let read = step_windows::read(candidates, fs, &acceptance);
@@ -556,12 +563,14 @@ impl Analysis for StepAnalysis {
             || p.settle_range.0 >= p.settle_range.1
             || p.settled_width.is_nan()
             || p.settled_width <= 0.0
+            || p.max_start.is_nan()
+            || p.max_start < 0.0
             || p.median_distance.is_nan()
             || p.median_distance < 0.0
         {
             return Err(AnalysisError::InvalidParams(
                 "window_s > response_s > 0, superpos >= 1, hist_bins >= 2, settle_range lo < hi, \
-                 settled_width > 0, median_distance >= 0"
+                 settled_width > 0, max_start >= 0, median_distance >= 0"
                     .into(),
             ));
         }
