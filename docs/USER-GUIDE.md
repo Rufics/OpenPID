@@ -79,13 +79,28 @@ cargo run --release -p openpid-app                      # or ./target/release/op
   dock at the bottom) at one scale, **Y scale ±** in the panel (500 deg/s by
   default), and under them a row for the throttle and the motors (0–100 %).
   Motor speeds, debug values and other channels get rows of their own when
-  chosen. Every row shares the time axis: zoom and pan move time only.
+  chosen. The motor speeds are in revolutions per second (Hz), the frequency
+  at which a motor's noise stands in the spectrum; a log holds them in rpm,
+  which is 60 times as much. Every row shares the time axis: zoom and pan
+  move time only.
 - **Quantities** (panel): Gyro, Gyro prefilt, P-term, I-term, D-term, F-term,
-  Setpoint, PID sum, PID error (on every axis), Motors, Throttle, Motor RPM,
+  Setpoint, PID sum, PID error (on every axis), Motors, Throttle, Motor speed,
   Debug. Their names are drawn in their line colours; one the log does not
   have is greyed. The default is Gyro, Setpoint, Motors and Throttle.
 - **At the top left of each row** the names of its lines in their colours,
   with the values at the cursor once you place it.
+- **Line smoothing** (panel, under Y scale): Off (the default, the lines as
+  logged), 2, 5, 10 or 20, the list of the reference tool's web edition 1.0.
+  Level S replaces every sample of every line on every row by the mean of
+  the `2·floor(S/2) + 1` samples centred on it (3, 5, 11 or 21), as the web
+  edition does; at the log's two ends the mean is over the samples that
+  exist, so the first sample of a ramp 0, 1, 2, … reads 5 at level 20 (the
+  mean of samples 0 … 10). A one-sample spike of 500 deg/s reads 166.7,
+  100, 45.5 or 23.8. The width is counted in samples, so on a 4 kHz log
+  level 20 spans about 5 ms. The values at the cursor are read from the
+  smoothed lines. Samples the log marks invalid take no part and stay gaps.
+  Only what is drawn changes: the channels, every analysis and every export
+  use the logged values.
 - **The sticks** at the bottom right of the throttle / motors row: the left
   box throttle (up) and yaw (across), the right box pitch (up) and roll
   (across), as on a mode-2 transmitter. They follow the pointer while it is
@@ -119,12 +134,25 @@ cargo run --release -p openpid-app                      # or ./target/release/op
   eRPM is logged, motors ≥ 1000 rpm for at least 1 s) minus 1 s on each side;
   under 5 s it says "log too short to trim" and leaves the epoch alone. "Most
   active 20 s" takes the 20 s with the most |setpoint| energy on roll and
-  pitch, which gives the step response the most windows.
+  pitch, which gives the step response the most windows. "Without the first
+  and last second" takes the stretch other analysis tools take: from one
+  second after the first sample to one second before the end, both
+  included, counted in samples at the header's rate, on a log of any length
+  (a log of 2 s or less has none). It ignores the ground time; choose it to
+  put OpenPID's numbers beside theirs.
 - **A log opens on its Auto trim** (the "auto" badge in the label) when that is
   possible; otherwise the whole log is analysed. A project keeps its own epoch.
 - **Cursor**: click or tap a row (or rest a finger on it in touch mode). The
   panel shows its **Position**; **start = cursor** / **end = cursor** set an
   epoch bound of the docked log from it.
+- **Period** (panel, under the cursor): measures the time between two
+  moments. Turn it on; the next click, tap or long press places a second
+  mark, a vermilion line through every row (without a cursor yet, the first
+  click places the cursor and the next one the mark). Every later click
+  moves the mark, the cursor stays (type its **Position** to move it). The
+  panel reads "Δt = 6681 ms · 0.1497 Hz": the time from the cursor to the
+  mark (whole milliseconds from 100 ms, one decimal below) and one over it,
+  to four significant digits. Turning Period off removes the mark.
 - **Epoch bounds** can also be dragged on any row (the parts outside the
   epoch are dimmed; 8 px handles, 22 px in touch mode); dragging away from a
   handle pans.
@@ -137,7 +165,8 @@ parameters is computed once on the worker thread, so switching tabs is instant.
 
 ## 3. Step response
 
-Roll, pitch and yaw are stacked, each with its Peak and Latency plots; the
+Roll, pitch and yaw are stacked, each with two narrow plots to its right
+(Peak and Latency, or another pair chosen with **Plots** in the panel); the
 controls are in the panel on the right. Under the plots, one line: **Details**,
 a pill per log ("A 3/3 axes" with its worst mark; hover for the axes without
 enough data) and the Advice line. **Details** opens the **verdict table** (closed
@@ -161,25 +190,58 @@ lines. When Advice has a PID proposal for this axis, a line "Advice: A roll D
 
 ![Step response](screenshots/step.png)
 
-The response to a unit step, setpoint → gyro, by Wiener deconvolution (DESIGN
-§6.2): the epoch is cut into windows, windows with little stick input are
-dropped, the rest are averaged with the input amplitude as the weight,
-separately for **low** (< `high input`) and **high** inputs. The histogram
-below shows the spread of the individual windows.
+The response to a unit step, setpoint → gyro (DESIGN §6.2). The epoch is cut
+into windows of 2 s (the **Window** field), one every fortieth of a window
+(0.05 s), from its first sample to its last; in each the gyro's spectrum is
+divided by the setpoint's; a window counts when the stick was 20 °/s from its
+centre on average, its response stays between 0.5 and 1.5 after 150 ms, it starts
+within 0.1 of zero (**Max start**), and
+(**Dist. to median**) the level it settles at is not far from that of the
+other windows; the curve is the mean of those windows, and `n` in the legend
+is their number. This is what the web edition 1.0 of the reference tool
+computes, and the same numbers come out: on logs of known content the curve,
+the window count and the SR latency agree with it to the last digit it draws.
+The Peak is the highest point of the whole curve, and its bar the spread of
+the windows' own highest points. The reference tool looks for both in the
+first 150 ms only, so the two agree for a response that tops before that, and
+for a slower one OpenPID shows the real top where the reference tool shows
+the value at 150 ms. To compare with it on a log, set the epoch to what it
+analyses: from 1 s to one second before the end.
 
 The control panel on the right (hover any field for its explanation):
 
 | Field | What it does | Default |
 |---|---|---|
-| Smoothing | moving average over the mean response: off / low / medium / high (0 / 10 / 20 / 40 ms) | off |
-| Latency | what the Latency plots show: SR latency (time to 50 %) or SP-gyro delay (xcorr) | SR latency |
+| Smoothing | of the gyro, before the response is computed: off / low / medium / high (a local regression over 1 / 5 / 11 / 21 samples). It brings back windows that noise had dropped and blurs a sharp step | off |
+| Plots | the pair of numbers the two narrow plots beside each response show, one point per log (below) | Peak \| Latency |
 | Y max | upper end of the response axis | 1.5 |
-| Y correction | normalise every window on its settled tail | off |
 | Raw responses | the individual windows behind the mean, as a density | off |
-| Window | window length, s | 2 |
-| Cut-off | deconvolution cut-off, Hz (higher = more noise) | 25 |
-| Min input | minimum setpoint peak in a window, °/s | 80 |
-| High input | boundary between the low and high groups, °/s | 500 |
+| Method | windowed division (above), or Wiener with cut-off: OpenPID's former estimate, which rounds a sharp response and reads a peak a little high | windowed division |
+| Window | length of each window the response is computed on (1 to 5 s in the reference tool's list) | 2 s |
+| Max start | windowed division: a window counts only when its response at 0 ms lies within this of zero, either side, as in the web edition of the reference tool. On most logs it drops a few windows of a thousand; a craft whose gyro moves in the same sample as the stick (feedforward straight into the gyro) needs a higher value | 0.1 |
+| Dist. to median | windowed division: a window counts only when the mean of its response from 150 ms on lies within three scaled median absolute deviations (1.4826 × the median distance) of the median of the windows that passed the other tests, as in the web edition of the reference tool. Off takes every window that stays between 0.5 and 1.5 (version 0.94 of the reference tool) | on |
+
+With **Wiener with cut-off** the panel also has: Smoothing as a moving average
+over the mean (0 / 10 / 20 / 40 ms), Y correction (normalise every window on
+its settled tail), Window (2 s), Cut-off (25 Hz), Min input (the setpoint
+peak a window needs, 80 °/s) and High input (500 °/s: windows above it are
+drawn as a separate "high input" curve).
+
+The pairs of **Plots** (hover the list or an entry for the same in short;
+DESIGN §6.2, "Performance numbers"):
+
+| Pair | What the two plots show |
+|---|---|
+| Peak \| Latency | the peak of the mean response and the SR latency (the mean over the windows of each window's time to 0.5), each with its spread over the windows as a bar |
+| Latency \| SP-gyro delay | the SR latency and the delay from setpoint to gyro by cross-correlation |
+| Rise time \| Bandwidth | the time the mean response takes from 10 % to 90 % of 1 (of the setpoint, not of where the curve settles), and the frequency at which the closed loop falls to −3 dB: up to there the gyro follows the stick. A faster quad has a shorter rise and a wider bandwidth |
+| Sensitivity peak \| freq | the most the loop amplifies a disturbance (a gust, prop wash) and the frequency at which it does. Below 4 dB (the amber line) is comfortable; from 6 dB (the red line) a disturbance comes out doubled and the stability margin is too small: too much gain for the delay in the loop |
+| Phase margin \| Crossover | how far the open loop's phase is from −180° at the frequency where its gain is 0 dB, and that frequency. The smaller the margin, the nearer the loop is to oscillating; as a rule of thumb 45° and more is comfortable, and under 30° the response rings |
+
+These five numbers and the rise time are read from the mean curve alone, so
+they move with it (smoothing, the epoch), and a log with too few windows
+gives unsteady ones. A number the curve does not give (a response that never
+reaches 0.9, a loop gain that never comes down) has no point.
 
 The metrics: `rise` 10–90 %, `delay (50 %)` the first crossing of half the
 settled value, `latency (xcorr)` the lag of the setpoint ↔ gyro
@@ -195,10 +257,10 @@ filters.
 
 ## 4. Spectrum
 
-Welch PSD (DESIGN §6.3) of roll, pitch and yaw at once, one row per axis, each
-with two plots: the **full spectrum** (0 … Nyquist) on the left and **below
-100 Hz** on the right, computed with 1 s segments (1 Hz bins) so the
-propwash and frame range is readable. Every log is drawn in its colour; for the
+The spectrum (DESIGN §6.3) of roll, pitch and yaw at once, one row per axis,
+each with two plots: the **full spectrum** (0 … Nyquist) on the left and
+**below 100 Hz** on the right, so the propwash and frame range is readable.
+Every log is drawn in its colour; for the
 gyro the unfiltered gyro (prefilt) is dotted beside the filtered one: the gap
 between them is the work of the filters, what is left in the solid line reaches
 the PIDs. The x axes of a column move together; a double click resets them.
@@ -207,8 +269,27 @@ The control panel on the right (hover any field for its explanation):
 
 - **Channel**: Gyro (default), D-term, P-term, PID sum, PID error, Setpoint;
   **Prefilt (dotted)** (on by default; the gyro only).
-- **Smoothing**: off / low / low-med / **medium** (default) / med-high / high,
-  a moving average of the power over 0 / 2 / 4 / 8 / 16 / 32 Hz.
+- **Spectrum**: what the curves are.
+  - **smoothed curve** (default): one transform of the whole analysis window
+    whose decibel values are smoothed along the frequency. It is the curve the
+    web edition 1.0 of the reference tool draws (decision D-015), within a
+    ten-thousandth of a decibel on the same samples, so its numbers and the
+    ones in tuning guides are the same. In it the height of a peak follows its width
+    as well as its strength: broad noise, such as motor noise that moves with
+    the throttle, shows well; a steady tone at one frequency almost vanishes
+    (20 deg/s over the whole flight is a bump of a few decibels); white noise
+    reads 6.8 dB below its true density.
+  - **power density**: Welch's method, the averaged power of 0.25 s segments
+    (1 s for the plots below 100 Hz) in unit²/Hz. Noise reads its true density
+    and a steady resonance stands tens of decibels above it. Use it to find a
+    fixed resonance, and to read absolute levels.
+- **Smoothing**: for the smoothed curve low / **medium** (default) / high /
+  max, as in the reference tool: a moving average of the decibels over 51 /
+  151 / 301 / 601 points of the curve. The points are closer together for a
+  longer log, so the same level is a narrower band in hertz (at medium about
+  ±2.3 Hz for 24 s at 1 kHz, ±9.2 Hz for 8 s at 2 kHz). For the power
+  density off / low / low-med / **medium** (default) / med-high / high, a
+  moving average of the power over 0 / 2 / 4 / 8 / 16 / 32 Hz.
 - **dB**, **Log frequency** (a logarithmic axis on the full spectrum),
   **Y min** / **Y max**: automatic by default (the drawn data above 2 Hz, the
   same for every plot so the rows compare); click **auto** to fix an end, the
@@ -220,35 +301,77 @@ The control panel on the right (hover any field for its explanation):
   panel lists the markers and the Δ between the last two, **Clear markers**
   removes them. Manual markers are mirrored as horizontal lines on both
   heatmaps, handy for matching a spectrum peak with a motor harmonic.
-- **Segment**: the segment length of the full spectrum (longer = finer
-  frequency grid, less averaging).
+- **Segment** (power density only): the segment length of the full spectrum
+  (longer = finer frequency grid, less averaging).
 
 ## 5. Freq × throttle
 
 ![Freq × throttle](screenshots/throttle.png)
 
-Heatmaps of the spectrum amplitude against throttle (DESIGN §6.4), roll, pitch
-and yaw stacked. Every log gets two columns: the unfiltered gyro (**prefilt**)
-and the chosen quantity, on one colour scale, so the work of the filters reads
-as a darker map; the colour bar on the right of each log has ticks (relative
-values: the amplitude of noise depends on the segment length, so no unit is
-shown). The epoch is cut into segments, each gets a spectrum and a mean
-throttle; for every throttle bin the segments within **Throttle window ±** %
-are averaged. The throttle axis is 0–100 %; **Zoom to the flown range**
-narrows it to the bins the logs sampled. All maps move and
-zoom together; a double click resets them. Under the maps: per log how many
-throttle bins have too few segments, and the value under the pointer
-("23 %, 128 Hz: 0.13"). With more than two logs the columns scroll
-sideways.
+Maps of the spectrum against throttle (DESIGN §6.4), roll, pitch and yaw
+stacked. Every log gets two columns: the unfiltered gyro (**prefilt**) and
+the chosen quantity, on one colour scale, so the work of the filters reads as
+a darker map. The maps are computed as the web edition 1.0 of the reference
+tool computes its own (decision D-015), so a map here and a map there of the
+same log and window can be read side by side, down to the two numbers
+printed on them. The reference tool's default window leaves out the first
+and the last second of the log; the same window here is the epoch `1 … T − 1`
+seconds of a log of `T` seconds.
+
+How a map is made: the analysis window is cut into segments of 0.3 s that
+overlap, the last one that fits included; each gets a spectrum (zero-padded to
+the next power of two, 1 024 points on a 2 kHz log, so a row is 1.95 Hz) and
+the mean of its throttle. The throttle axis has 100 bins of one percent; a bin
+averages the segments whose throttle lies within three percent centred on it
+(the bin drawn at 30.5 % takes 29 ≤ throttle < 32), and the result is smoothed
+along the throttle and the frequency. The frequency axis runs to half the
+logging rate. All maps move
+and zoom together; a double click resets them. With more than two logs the
+columns scroll sideways.
+
+How to read it:
+
+- **The colours** run from 0 to 0.5 (in decibels from −40 to 10 dB), the same
+  on every map and every log; the colour bar on the right of each log has the
+  ticks. The values carry no unit, on purpose: a cell is **not** the
+  amplitude of a tone. The window of a segment is not compensated and the
+  map is smoothed, so a steady tone of amplitude A shows as about 0.07·A
+  with the default smoothing. Compare maps with each other; for an amplitude
+  in °/s use the Spectrum tab.
+- **mean=… peak=…** in the corner of every map: the mean and the largest
+  cell of that map over every throttle bin and the frequencies from 100 Hz
+  up, three significant digits; with **< 100 Hz** on, over the frequencies
+  between the two limits instead (see below). The mean falls when the map
+  is quieter overall or when less of the throttle range was flown (an empty
+  bin counts as 0, in decibels as −40 dB); the peak is the strongest spot,
+  usually a motor line or a resonance, and falls with a higher smoothing.
+  The band starts at 100 Hz whatever the logging rate, so that a log of
+  4 kHz compares with one of 2 kHz. The web edition of the reference tool
+  starts at a tenth of half the logging rate instead (50 Hz on a 1 kHz log,
+  100 Hz at 2 kHz, 400 Hz at 8 kHz): on a 2 kHz log the two programs print
+  the same numbers, on any other log different ones, although the maps
+  themselves are the same.
+  Compare them between maps of the same smoothing and view: prefilt against
+  gyro for what the filters remove, one log against another for what a change
+  did.
+- **Dimmed bins** have fewer segments than **Min segments**: there is no
+  data there, not silence. Under the maps: per log how many bins are dimmed,
+  and the value under the pointer ("23 %, 128 Hz: 0.13").
 
 The control panel on the right (hover any field for its explanation):
 
 - **Channel**: Gyro (default), D-term, P-term, PID sum, PID error, Setpoint;
   **Prefilt beside it** (the gyro only).
-- **Colour max**: auto (the 99th percentile without the rows below 20 Hz) or a
-  fixed ceiling; **Link scales** (on by default with several logs) gives every
-  log the same ceiling, the largest of the automatic ones, so the same colour
-  means the same value. The same on Freq × time.
+- **Decibels** (the reference tool's "PSD"): the second matrix of the same
+  analysis, the mean of the segments' power density in decibels, on
+  −40 … 10 dB; an empty bin is −40 dB. It shows the quiet parts of a map that the linear view leaves dark.
+  The printed mean and peak are then those of the decibel map.
+- **Colour scale**: *0 … 0.5* (*−40 … 10* in decibels), the fixed scale;
+  *automatic*, the 99th percentile of the log's maps above 20 Hz, for a log
+  so quiet that the fixed scale leaves it dark; or *typed in*, with **Colour
+  max** (the linear view). With the automatic scale and several logs, **Link
+  scales** gives every log the same ceiling, the largest of the automatic
+  ones, so the same colour means the same value.
 - **RPM overlay** (off by default; when the log has eRPM): one thin line per harmonic
   `k·rpm/60` at the mean speed of the motors (**Harmonics** = how many to
   draw, 0 = as many as the RPM filter removes); **Per motor** draws a
@@ -257,22 +380,49 @@ The control panel on the right (hover any field for its explanation):
   filter minimum. The noise
   ridge should sit on the fundamental line; if it is above or below,
   `motor_poles` or `rpm_min` is set wrong.
-- **Segment**, **Throttle window ±**, **Max frequency**, **Min segments**:
-  throttle bins with fewer segments than the minimum are dimmed towards
-  black: there is no data there, not silence.
+- **Zoom to the flown range** narrows the throttle axis from 0–100 % to the
+  bins the logs sampled; **Max frequency** lowers the top of the frequency
+  axis (auto: half the logging rate). Neither changes a map or its numbers.
+- **< 100 Hz** (off by default) is the web edition's view below 100 Hz: every
+  map shows 0 … 100 Hz (up to half the logging rate on a slower log), two
+  dashed lines mark the **Freq lims** (two numbers in Hz, 20 and 60 by
+  default, from 0 to half the logging rate, the low one never above the
+  high one), and the printed `mean=… peak=…` are taken over the frequencies
+  between the two limits, both included, instead of from 100 Hz up (in
+  decibels with **Decibels**). The maps are the same; only the axis and the
+  two numbers change. It replaces **Max frequency** while it is on, and the
+  project file keeps it with its limits. The CLI gives the same numbers with
+  `--freq-lims 20..60`.
+- **Smoothing**: low, low-med, medium (default), med-high, high: how far a
+  cell is spread over its neighbours. Higher reads calmer and lowers the
+  peak; the mean moves little.
+- **Min segments**: bins with fewer segments are dimmed towards black.
 
 ## 6. Freq × time
 
-Spectrograms (STFT) of roll, pitch and yaw of the **docked log** (the one in
-the dock at the bottom; click another log's chip to show it): time across,
-frequency up. By default the unfiltered gyro (**Prefilt**), where the motor
-noise shows as lines that follow the throttle, and the colour in **dB**, as
-the reference tool, so weak and strong lines show together. Beside each row,
-the spectrum at the player's position; under the rows, the throttle on the
-same time axis, so a burst of noise can be matched with what the throttle
-did. It shows how the noise changes over the flight (motor spin-up, propwash,
-resonances during certain manoeuvres). Manual markers from the Spectrum tab
-show here too.
+Spectrograms of roll, pitch and yaw of the **docked log** (the one in the
+dock at the bottom; click another log's chip to show it): time across,
+frequency up to half the logging rate. By default the unfiltered gyro
+(**Prefilt**), where the motor noise shows as lines that follow the throttle.
+Beside each row, the spectrum at the player's position; under the rows, the
+throttle on the same time axis, so a burst of noise can be matched with what
+the throttle did. It shows how the noise changes over the flight (motor
+spin-up, propwash, resonances during certain manoeuvres). Manual markers from
+the Spectrum tab show here too.
+
+The map is computed as the web edition 1.0 of the reference tool computes
+its own (DESIGN §6.5; decisions D-006 and D-015). A column is the spectrum
+of 0.3 s of the log, zero-padded to a power of two (513 rows at 2 kHz), and
+a cell is a **power density per Hz in decibels**, averaged along the
+frequency; it is not an amplitude. At 2 kHz a steady tone of amplitude `A`
+(in the channel's unit) reads about `20·log10(A) − 18.5` dB with the default
+smoothing, so a line of 10 deg/s is at about 1.5 dB and one of 1 deg/s at
+about −18.5 dB. The colours run from −30 dB (black) to 10 dB (brightest), the
+same on every log. There is no linear colour: the map is in decibels by
+definition. As in the web edition, the first few columns (ten at "max") show
+the 0.3 s that *start* at their time, the later ones the 0.3 s around it, so
+the very start of the map sits up to 0.15 s early. A short window still gets
+a map, as long as it holds 0.3 s.
 
 OpenPID draws the map of any stretch that holds a segment. The reference
 tool of the calibration draws none for a stretch under about 9 s (decision
@@ -283,17 +433,28 @@ D-014): a short log is still shown here.
 The control panel on the right (hover any field for its explanation):
 
 - **Channel** and **Prefilt** (the gyro only; off: the filtered gyro).
-- **Scale**: dB (default) or linear. In dB, **Z min** / **Z max** are the
-  values drawn black and brightest (automatic: the background noise and the
-  strongest lines of the maps); in linear, **Colour max**. The colour bars
-  show relative values, without a unit.
+- **Colour scale**: **−30 … 10 dB** (default), on which every log reads
+  alike; **automatic**, from the background noise to the strongest lines of
+  the maps (the 30th and the 99.5th percentile of the decibels above 20 Hz),
+  for a quiet log; or **typed in**, with **Z min** and **Z max**, the values
+  drawn black and brightest (they start from the scale on screen).
 - **Player**: **Play / Pause** advances the position in real time
   (× **Speed**, looping at the end), **< step / step >** move one column,
   **To start** rewinds; the **Position** slider and a click on a map (a
   finger drag in touch mode) scrub. The position is the Log viewer cursor: a
   cursor placed there moves the player and the player moves the cursor, so
   the epoch can be set from the place where the spectrum "lights up".
-- **Segment** and **Max frequency**.
+- **Time smoothing** (low, medium, high, max; max by default): how close
+  the columns are, 0.3, 0.15, 0.06 or 0.03 s apart. Every column is still
+  the spectrum of 0.3 s; nothing is averaged along the time, a higher level
+  only draws more, overlapping, columns (and takes longer to compute).
+- **Freq smoothing** (low, medium, high, max; medium by default): how many
+  rows a cell is averaged over along the frequency, 3, 5, 11 or 21 (fewer at
+  the bottom and the top of the axis). Higher reads calmer; it also lowers
+  and widens a narrow line (at 2 kHz a tone reads 1.3 dB below its bin at
+  "low" and 4.2 dB below it at "medium").
+- **Max frequency**: auto (half the logging rate) or a lower top of the
+  frequency axis.
 
 ## 7. Filter Sim
 
@@ -314,6 +475,41 @@ the batch sampler.
   The delay is the phase delay: how many milliseconds a sine of that
   frequency comes out late; the line above it gives it at 100 Hz. A notch
   delays the frequencies below its centre and leads those above it.
+- **The printed delays** (the line "delay at 25 Hz"): the phase delay of
+  each filter at 25 Hz and the phase lag it stands for there, as the
+  reference tool's web edition 1.0 prints them; **Delay at** in the panel
+  reads them at 1 Hz instead, the low end of the curve, where its version
+  0.94 read them. Each part has its own beside its name in the legend (the
+  RPM part adds every motor's notches), and the line under the legend gives
+  the RPM notches harmonic by harmonic on one motor ("per motor: H1 150 Hz
+  · 100 % 0.2179 ms · 1.961°, …"). The line gives the sum of the
+  low-passes, the sum of the notches (RPM on every motor, static and
+  dynamic) and both, each with its lag. These are the numbers to compare
+  with the reference tool's filter simulator set to the same filters, loop
+  rate and delay frequency.
+- **The RPM notches fade** as the reference tool's web edition 1.0 draws
+  them, in the curves and in the simulation on the right alike: every
+  harmonic weighs from 0 at the RPM filter's minimum frequency to its full
+  weight at the minimum plus the fade range, by the motor frequency (20 % at
+  110 Hz for a minimum of 100 Hz and a fade of 50 Hz), and a motor below the
+  minimum has no RPM notches at all. The firmware fades each harmonic by its
+  own frequency; that only differs when the motors turn slower than the
+  minimum plus the fade range, so the simulation still follows the logged
+  filtered gyro as closely.
+- **Two rates.** The curves on the left are the craft's filters as the craft
+  runs them: each at the rate of the loop it runs in, read from the log's
+  headers. On Betaflight 4.2 and later the second low-pass runs at the gyro
+  rate and everything else at the PID loop rate; on older Betaflight and on
+  every other firmware all of them are taken to run at the gyro rate (an
+  assumption, not something the log says). The simulation on the right runs
+  the same filters on the samples of the log, so at the rate of the log,
+  which is usually lower. The two agree at low frequencies and part towards
+  half the rate of the log, where a filter computed at the log rate is no
+  longer the craft's. The line under the delays names the rates the curves
+  were computed at, the line under the fit the rate of the simulation; hover
+  over a part's name for its own rate. When the headers give no usable loop
+  rate (none, or one below the rate of the log), the curves are computed at
+  the rate of the log and the line says so.
 - **On the log** (right): the spectrum and the time trace of the unfiltered
   gyro, the filtered gyro the log carries and the simulation. The **fit**
   line gives the residual `gyro.sim − gyro.filtered` in % of the filtered RMS
@@ -471,7 +667,9 @@ or `--set master_multiplier=110,pd_ratio=120` for the ratio sliders.
   slot with its letter and visibility (schema v2; v1 files are read).
 - **··· → Export → Plot as PNG…** saves the tab area; **<slot> result as JSON…** the
   analysis result exactly as `openpid run …` prints it. For the heatmaps
-  `openpid run thr-heatmap <log> --png out.png` writes the grid as an image.
+  `openpid run thr-heatmap <log> --png out.png` writes the grid as an image
+  (the linear map on 0 … 0.5 as the tab draws it by default; `--db` the
+  decibel map on −40 … 10 dB).
 
 ## 12a. Advice — recommendations with evidence
 
@@ -525,11 +723,11 @@ with a new log.
 |---|---|
 | Log viewer | `openpid info <log>`, `openpid decode <log> --scaled` |
 | Log check | `openpid info <log>`: the `fitness` block (the `fitness` field with `--json`) |
-| Step response | `openpid run step <log> --axis pitch --epoch 2..12` (`--json` carries `verdicts` against the project's targets, or the defaults) |
-| Spectrum | `openpid run psd <log> --channel gyro.raw.roll` |
-| Freq × throttle | `openpid run thr-heatmap <log> [--png out.png]` |
-| Freq × time | `openpid run stft <log> --channel motor.0` |
-| Filter Sim | `openpid run filter-sim <log> --set lpf1_hz=100,lpf1_type=1` |
+| Step response | `openpid run step <log> --axis pitch --epoch 2..12` (`--json` carries `verdicts` against the project's targets, or the defaults, and `performance`: `rise_ms`, `bandwidth_hz`, `sensitivity_db`, `sensitivity_hz`, `phase_margin_deg`, `crossover_hz`) |
+| Spectrum | `openpid run psd <log> --channel gyro.raw.roll` (`--method density` for the power density, `--smoothing high` for another level of the curve: low, medium, high or max) |
+| Freq × throttle | `openpid run thr-heatmap <log> [--smoothing medium] [--db] [--freq-lims 20..60] [--png out.png]` (the JSON carries `mean`, `peak`, `mean_db`, `peak_db`, `counts`, `grid` and `grid_db`; with `--freq-lims` also `freq_lims`, the numbers between the two frequencies) |
+| Freq × time | `openpid run stft <log> --channel motor.0 [--smooth-freq low\|medium\|high\|max] [--smooth-time …] [--png out.png]` |
+| Filter Sim | `openpid run filter-sim <log> --set lpf1_hz=100,lpf1_type=1` (`response` carries, per part, `rate` — the rate its curves were computed at and where it comes from — and `printed` — its delay `delay_ms` and lag `lag_deg` at `delay_at_hz`, 25 Hz unless `--set delay_at_hz=1` — with `harmonics` for the RPM notches, and `printed_lowpass`, `printed_notch`, `printed_total` and `delay_100hz_ms` of the chain; `fs` is the rate of the simulation) |
 | Motor noise (no tab) | `openpid run motor-noise <log>` |
 | Motor speed without eRPM | `openpid run rpm <log>` |
 | PID sliders | `openpid sliders <log> --set …` |
@@ -538,8 +736,9 @@ with a new log.
 | Synthetic log | `openpid gen --example > spec.json; openpid gen spec.json --out synthetic.csv` |
 
 `--session N` picks the session, `--epoch A..B` the seconds, `--epoch auto`
-trims the take-off and landing, `--epoch active` takes the most active 20 s
-(the chosen window is printed to stderr), `--out` writes to a file.
+trims the take-off and landing, `--epoch active` takes the most active 20 s,
+`--epoch ends` leaves out the first and the last second (the chosen window is
+printed to stderr), `--out` writes to a file.
 
 ## 13a. Keyboard shortcuts
 
@@ -574,8 +773,8 @@ the table is updated with it.
 |---|---|
 | "no unfiltered gyro in this log" | Enable `gyroUnfilt` in the blackbox fields (BF 4.5+) or `debug_mode = GYRO_SCALED`; on ArduPilot `INS_LOG_BAT_MASK`. |
 | No RPM overlay | The log has no eRPM (DShot telemetry off). The speed can be estimated (`run rpm`). |
-| Step response: "none of N windows had stick input" | The epoch has no manoeuvres, or `Min input` is too high; pick a span with stick movement. |
-| Freq × throttle almost empty | A short flight or a narrow throttle range: look at the segments-per-bin strip. |
+| Step response: "in none of N windows was the stick 20 deg/s from its centre" | The epoch has no manoeuvres; pick a span with stick movement. |
+| Freq × throttle almost empty | A short flight or a narrow throttle range: the line under the maps says how many throttle bins have too few segments. On a quiet log the fixed colour scale can leave the maps dark: choose **Colour scale** *automatic*, or **Decibels**. |
 | The log opened with "corrupt frames" in Setup info | Corrupt frames are skipped; many of them point at the card or the log rate (see docs/BLACKBOX-VERSIONS.md). |
 | ArduPilot: a stair-stepped setpoint | `RATE`/`PIDR` are written at 10 Hz; enable `ATTITUDE_FAST` and `PID` in `LOG_BITMASK`. |
 
