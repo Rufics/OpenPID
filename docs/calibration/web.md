@@ -323,6 +323,30 @@ of the script of W3: twelve probe logs of rounds 4 and 16 to 18 (`bf27516`;
   to 10⁻⁵ dB) and about 1.83 (pitch, within 0.02 dB). With W3: the factor
   is fitted to the logged D term; how was not found.
 
+### Found in the saved run afterwards (2026-12-05)
+
+- **The filter simulator at fifteen settings** (the five loop rates, the
+  five low-pass kinds on low-pass 1, the delay read at 1 Hz, the motor at
+  120 and 90 Hz, the notch by cutoff, the impulse response, a set of its
+  own): all 348 curves (magnitude, delay, phase to 2·10⁻¹⁰; step and
+  impulse to 4·10⁻¹⁴) and all 132 printed delays are what OpenPID's
+  filters give at that rate. The time axis of the step and impulse plots
+  is in samples of the chosen rate. At 90 Hz, below the minimum, the RPM
+  notches are not drawn and not counted. One kind OpenPID does not have:
+  "biquad-bessel", the second-order low-pass with `Q = 1/√3` in place of
+  the Butterworth `1/√2`.
+- **The flight statistics window**: a distribution is the count of the
+  samples of the stretch (one second off each end, as everywhere) in 100
+  equal bins, as per cent of the samples, smoothed at "Smooth 1" along the
+  bins with the weights ¼, ½, ¼. Rates over ±1000 deg/s ("± Max deg/s"),
+  the rest over 0 … 100 or −100 … 100. Stick = `rcCommand / 5`; setpoint,
+  gyro and PID error as logged. All twelve of these plots of `d3-win-2k`
+  to 10⁻¹⁴. Throttle, motors and battery are constant in this log, so
+  their plots say only where one value lands: the throttle of 50 per cent
+  at 50 … 51, the motors (logged 1102) at 55 … 56, which is the logged
+  number over 20, and 16 V on four cells at 77 … 78 per cent, as a cell
+  between 3.3 and 4.2 V would. OpenPID has no such window.
+
 ### Not settled after W4
 
 - "Bandwidth" and "Sensitivity Peak / Freq" of the step response: their
@@ -335,8 +359,6 @@ of the script of W3: twelve probe logs of rounds 4 and 16 to 18 (`bf27516`;
 - "D term (unfilt)" of the spectrum: a signal the page derives, as it does
   "D term raw"; no channel of the log gives its curve. ("I term" on
   `i1-chan-2k` is zero throughout and drawn at −120 dB.)
-- The flight statistics window: its distributions (100 bins, per cent of
-  time) were saved; a plain count over the stretch did not give them.
-- The filter simulator at fifteen settings: saved, not compared (W2
-  compared the default set).
+- The flight statistics window's table, its other smoothing levels and bin
+  counts; the filter simulator's chirp.
 - The main window and the PID simulator.
