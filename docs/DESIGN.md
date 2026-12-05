@@ -485,6 +485,7 @@ What the reference tool shows by default, from the owner's PIDtoolbox Pro v0.9 s
 | Freq × time | Frequency axis | to half the log rate | the same; "Max frequency" lowers the top | the noise of interest is often below 500 Hz |
 | Log viewer | Rows | roll, pitch, yaw at ± 500 °/s, throttle and motors in a row of their own | the same; "Y scale ±" in the panel | same |
 | Log viewer | Quantities shown | Gyro, Set point, Motors, Throttle | the same | same |
+| Log viewer | Motor speeds | "RPS (Hz)": revolutions per second, on the axis of the motors' percent (0 … 150) | revolutions per second (Hz), in a row of their own that follows the data | same unit (the owner's decision D-010) |
 | Log viewer | Sticks | two boxes beside the plots | a card on the throttle / motors row, with the flight modes | the owner's choice (docs/design/log-sticks) |
 | Log viewer | Flight-mode changes | a dashed line through the panels, the names under the throttle row | the same, as an option that is off | the owner: off by default |
 | Filter Sim | Rate the filter curves are computed at | a loop rate picked from a list (8 kHz as it comes up) | the loop rates of the craft from the log's headers, per filter (§6.6); the rate of the log when the headers give none | the craft's filters run at its loop rate; computed at the rate of the log they are other filters towards half that rate (decision D-007, the owner, 2026-11-16) |
