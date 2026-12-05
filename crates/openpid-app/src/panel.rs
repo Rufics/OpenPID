@@ -174,6 +174,52 @@ pub fn drag_usize(
     })
 }
 
+/// Two numbers of a range in one row, "low – high unit", each within
+/// `bounds` and the low one never above the high one. `names` are the
+/// fields' own names (for screen readers and tests); the hint is on both.
+pub fn range_pair(
+    ui: &mut Ui,
+    label: &str,
+    hint: &str,
+    names: [&str; 2],
+    values: &mut (f64, f64),
+    bounds: std::ops::RangeInclusive<f64>,
+    unit: &str,
+) {
+    let (lo, hi) = *values;
+    let (min, max) = (*bounds.start(), *bounds.end());
+    let mut low = lo;
+    let mut high = hi;
+    // the fields keep their own names: the row's label would replace them
+    laid_out(ui, label, hint, false, |ui| {
+        // the row is laid out right to left: the unit, the high end, the low end
+        unit_label(ui, unit, Some(UNIT_W));
+        // (the row puts the hint on the field it is given)
+        let h = named_number(ui, &mut high, lo.max(min)..=max, names[1]);
+        ui.label(RichText::new("–").color(MUTED));
+        named_number(ui, &mut low, min..=hi.min(max), names[0]).on_hover_text(hint);
+        h
+    });
+    let low = low.clamp(min, max);
+    *values = (low, high.clamp(low, max));
+}
+
+/// A number field named `name` for screen readers and tests.
+fn named_number(
+    ui: &mut Ui,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    name: &str,
+) -> Response {
+    let r = ui.add(egui::DragValue::new(value).speed(1.0).range(range));
+    let (v, enabled) = (*value, ui.is_enabled());
+    r.widget_info(|| egui::WidgetInfo {
+        label: Some(name.to_string()),
+        ..egui::WidgetInfo::drag_value(enabled, v)
+    });
+    r
+}
+
 /// A choice among `options` (value, text): a combo box in the value column.
 pub fn choice<T: PartialEq + Copy>(
     ui: &mut Ui,
@@ -183,18 +229,60 @@ pub fn choice<T: PartialEq + Copy>(
     value: &mut T,
     options: &[(T, String)],
 ) -> Response {
+    let options: Vec<(T, &str, &str)> = options
+        .iter()
+        .map(|(v, text)| (*v, text.as_str(), ""))
+        .collect();
+    combo(ui, (id, label, hint), value, &options, false)
+}
+
+/// [`choice`] among `options` that each say what they are on hover (value,
+/// text, hint), for a list whose entries need a sentence each. The texts
+/// may be longer than the value column: the box takes what the row has
+/// left and cuts a longer text short (the list shows it in full).
+pub fn choice_explained<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    id: &str,
+    label: &str,
+    hint: &str,
+    value: &mut T,
+    options: &[(T, String, String)],
+) -> Response {
+    let options: Vec<(T, &str, &str)> = options
+        .iter()
+        .map(|(v, text, hint)| (*v, text.as_str(), hint.as_str()))
+        .collect();
+    combo(ui, (id, label, hint), value, &options, true)
+}
+
+/// The combo box of [`choice`] and [`choice_explained`]: `(id, label, hint)`
+/// of the row, `options` as (value, text, hint; none when empty).
+fn combo<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    (id, label, hint): (&str, &str, &str),
+    value: &mut T,
+    options: &[(T, &str, &str)],
+    cut_short: bool,
+) -> Response {
     let current = options
         .iter()
-        .find(|(v, _)| v == value)
-        .map(|(_, t)| t.clone())
+        .find(|(v, _, _)| v == value)
+        .map(|(_, text, _)| (*text).to_string())
         .unwrap_or_default();
     row(ui, label, hint, |ui| {
-        egui::ComboBox::from_id_salt(id)
+        let mut combo = egui::ComboBox::from_id_salt(id)
             .selected_text(current)
-            .width(VALUE_W)
+            .width(VALUE_W);
+        if cut_short {
+            combo = combo.truncate();
+        }
+        combo
             .show_ui(ui, |ui| {
-                for (v, text) in options {
-                    ui.selectable_value(value, *v, text);
+                for (v, text, hint) in options {
+                    let option = ui.selectable_value(value, *v, *text);
+                    if !hint.is_empty() {
+                        option.on_hover_text(*hint);
+                    }
                 }
             })
             .response
