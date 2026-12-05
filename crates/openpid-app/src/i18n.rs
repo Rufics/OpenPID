@@ -158,6 +158,7 @@ static UA: &[(&str, &str)] = &[
     ("Decibels", "Децибели"),
     ("Decoder", "Декодер"),
     ("Delay", "Затримка"),
+    ("Delay at", "Затримка на"),
     ("Desynchronised frames", "Розсинхронізовані кадри"),
     ("Details", "Деталі"),
     ("Differences only", "Лише відмінності"),
@@ -541,6 +542,7 @@ static UA: &[(&str, &str)] = &[
         "commands to apply (select all, copy)",
         "команди для застосування (виділити все, скопіювати)",
     ),
+    ("computed at", "обчислено на"),
     ("confidence", "впевненість"),
     ("copy", "скопіювати"),
     (
@@ -555,12 +557,17 @@ static UA: &[(&str, &str)] = &[
     ("debug", "налагодження"),
     ("delay", "затримка"),
     ("delay (ms)", "затримка (мс)"),
+    ("delay at", "затримка на"),
     ("delay at 100 Hz", "затримка на 100 Гц"),
     (
         "drag a handle or the window; double-click = whole log",
         "тягніть ручку або вікно; подвійний клік = весь лог",
     ),
     ("drives LPF1", "керує LPF1"),
+    (
+        "each harmonic of the RPM notches on one motor: its centre, its weight (it fades in with the motor frequency over the fade range above the minimum, times the harmonic's own weight) and its delay; the notch column counts it once per motor",
+        "кожна гармоніка RPM-notch на одному моторі: її центр, вага (наростає з частотою мотора в діапазоні згасання над мінімумом, помножена на власну вагу гармоніки) і затримка; стовпець notch враховує її один раз на кожен мотор",
+    ),
     ("empty", "порожній"),
     ("end", "кінець"),
     ("end = cursor", "кінець = курсор"),
@@ -655,6 +662,8 @@ static UA: &[(&str, &str)] = &[
         "how the craft was set up, in plain words: firmware, rates, PID gains, filters, motors",
         "як налаштовано апарат, простими словами: прошивка, частоти, PID, фільтри, мотори",
     ),
+    ("its PID loop rate", "частота його PID-циклу"),
+    ("its gyro rate", "частота його гіроскопа"),
     ("judged", "оцінено"),
     (
         "keys: Right / Enter, Left, Esc",
@@ -693,6 +702,7 @@ static UA: &[(&str, &str)] = &[
     ("logged filtered", "записаний відфільтрований"),
     ("low", "низька"),
     ("low-med", "нижче середньої"),
+    ("low-pass", "low-pass"),
     (
         "low-pass on setpoint and gyro before the deconvolution: noise above it is ignored",
         "фільтр нижніх частот на уставці й гіро перед деконволюцією: шум вище нього ігнорується",
@@ -746,6 +756,7 @@ static UA: &[(&str, &str)] = &[
         "не оцінено: у тексті сказано чому",
     ),
     ("not logged", "не записано"),
+    ("notch", "notch"),
     (
         "notches per motor, at the motor frequency and its multiples; 0 switches them off",
         "notch на мотор, на частоті мотора та її кратних; 0 вимикає їх",
@@ -784,6 +795,7 @@ static UA: &[(&str, &str)] = &[
     ("other", "інше"),
     ("overshoot", "перерегулювання"),
     ("peak", "пік"),
+    ("per motor", "на мотор"),
     ("phase (deg)", "фаза (°)"),
     ("phase margin (°)", "запас за фазою (°)"),
     (
@@ -837,6 +849,10 @@ static UA: &[(&str, &str)] = &[
     ("sim", "sim"),
     ("sim as flown", "sim як у польоті"),
     ("sim as flown (dashed)", "sim як у польоті (пунктир)"),
+    (
+        "sim: the same filters at the rate of the log,",
+        "sim: ті самі фільтри на частоті логу,",
+    ),
     ("smooth", "згладжування"),
     ("smoothed curve", "згладжена крива"),
     (
@@ -877,6 +893,10 @@ static UA: &[(&str, &str)] = &[
     (
         "the colours of the logs' lines and of the heatmaps",
         "кольори ліній логів і теплових карт",
+    ),
+    (
+        "the craft's filters, computed at",
+        "фільтри апарата, обчислені на",
     ),
     ("the cut-off at full throttle", "зріз на повному газі"),
     (
@@ -922,6 +942,10 @@ static UA: &[(&str, &str)] = &[
     (
         "the frequency the notch removes; 0 switches it off",
         "частота, яку вирізає notch; 0 вимикає його",
+    ),
+    (
+        "the frequency the printed delays and phase lags are read at: 25 Hz as the reference tool prints them, 1 Hz for the low end of the curve",
+        "частота, на якій читаються надруковані затримки й фазові відставання: 25 Гц, як їх друкує еталонний інструмент, 1 Гц — нижній кінець кривої",
     ),
     (
         "the gyro before the software filters, where the noise shows",
@@ -1008,6 +1032,18 @@ static UA: &[(&str, &str)] = &[
         "the peak of the mean response; the bar is the spread of the windows' peaks",
         "пік середнього відгуку; риска — розкид піків окремих вікон",
     ),
+    (
+        "the phase delay and phase lag of each filter at the frequency chosen in the panel, as the reference tool prints them: the low-passes together, the notches (RPM on every motor, static, dynamic) together, and both; each filter's own stands beside its name",
+        "фазова затримка й фазове відставання кожного фільтра на частоті, вибраній на панелі, як їх друкує еталонний інструмент: усі low-pass разом, усі notch (RPM на кожному моторі, статичні, динамічні) разом і все разом; значення кожного фільтра — біля його назви",
+    ),
+    (
+        "the rate of the log: the headers give a loop rate below it",
+        "частота логу: частота циклу в заголовках нижча за неї",
+    ),
+    (
+        "the rate of the log: the headers give no loop rate",
+        "частота логу: у заголовках немає частоти циклу",
+    ),
     ("the rate the pilot asked for", "швидкість, яку задав пілот"),
     (
         "the response of each filter at a typical moment of the flight: the mean throttle, the mean motor speeds, the median dynamic-notch centres",
@@ -1021,6 +1057,10 @@ static UA: &[(&str, &str)] = &[
     (
         "the same for the unfiltered gyro: what the filters remove",
         "те саме для нефільтрованого гіро: що прибирають фільтри",
+    ),
+    (
+        "the simulation runs on the samples of the log, so at the rate of the log; the curves on the left are the craft's filters at the rate of its loops, which is usually faster, so the two part towards half the rate of the log",
+        "симуляція працює на семплах логу, тобто на частоті логу; криві ліворуч — фільтри апарата на частоті його циклів, зазвичай вищій, тож ближче до половини частоти логу вони розходяться",
     ),
     (
         "the static notches, the dynamic-notch band and the RPM filter minimum",
@@ -1098,6 +1138,10 @@ static UA: &[(&str, &str)] = &[
     (
         "the verdict table: every log and axis against the targets",
         "таблиця вердиктів: кожен лог і вісь проти цілей",
+    ),
+    (
+        "these curves are the filters as the craft runs them, each at the rate of the loop it runs in there, from the log's headers; the simulation on the right runs the same filters on the samples of the log, at the rate of the log",
+        "ці криві — фільтри так, як їх виконує апарат, кожен на частоті свого циклу із заголовків логу; симуляція праворуч пропускає семпли логу через ті самі фільтри на частоті логу",
     ),
     (
         "this log has no such row",
