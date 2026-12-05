@@ -16,6 +16,7 @@ USAGE:
     openpid decode <file> [--session N] [--out <path>] [--scaled]
     openpid run <analysis> [<file>] [--project <p.openpid.json>] [--session N] [--epoch A..B]
                 [--axis roll|pitch|yaw] [--channel KEY] [--out <path>] [--png <path>]
+                [--method division|wiener|curve|density] [--smoothing LEVEL]
     openpid sliders <file> [--session N] [--set KEY=VALUE,...] [--json]
     openpid diff <fileA> <fileB> [--session N] [--session-b M] [--json] [--cli]
     openpid gen [<spec.json>] [--out synthetic.csv] | gen --example
@@ -28,9 +29,19 @@ COMMANDS:
              --scaled writes the canonical channels in physical units instead.
 
     run      Run an analysis and print its result as JSON. Analyses:
-             step            step response (needs --axis, default roll)
-             psd             Welch power spectral density of --channel
-             thr-heatmap     frequency x throttle heatmap of --channel
+             step            step response (needs --axis, default roll): the mean curve,
+                             its `metrics` with the `verdicts` on them, and its
+                             `performance`: rise time (10 % to 90 % of 1), bandwidth,
+                             sensitivity peak and its frequency, phase margin and
+                             crossover frequency (null where the curve gives none)
+             psd             spectrum of --channel: the smoothed curve of the whole log
+                             (--method curve, the default) or Welch's power spectral
+                             density (--method density)
+             thr-heatmap     frequency x throttle map of --channel: 100 throttle columns,
+                             rows to half the log rate, the linear and the decibel
+                             matrix with the mean and the peak printed on each, from
+                             100 Hz up (--smoothing sets the level, --freq-lims adds
+                             the numbers of the view below 100 Hz)
              stft            frequency x time map of --channel: a column per segment of
                              0.3 s, zero-padded to a power of two, rows to half the log
                              rate, a power density in decibels (--smooth-freq and
@@ -77,6 +88,18 @@ OPTIONS:
                   take-off and landing (throttle / motor rpm), `active` takes
                   the most active 20 s (stick input)
     --axis AXIS   roll, pitch or yaw
+    --method M    step: `division` (the default) is the gyro's spectrum divided by
+                  the setpoint's in windows of 2 s, as the reference tool computes it;
+                  `wiener` is OpenPID's former estimate with a cut-off
+                  psd: `curve` (the default) is one transform of the whole analysis
+                  window, zero-padded to a power of two, with its decibels smoothed,
+                  as the reference tool's web edition draws it; `density` is Welch's
+                  averaged power density
+    --smoothing L step, division: off (default), low, medium or high, of the gyro
+                  psd, curve: a moving average of the decibels over low (51 points),
+                  medium (151, the default), high (301) or max (601)
+                  thr-heatmap: smoothing of the map, low, low-med, medium (default),
+                  med-high or high (or 1 to 5)
     --json        Machine-readable output
     --session-b M diff: session index in the second file (default: --session)
     --cli         diff / run recommend: the firmware's commands instead of the table / JSON
@@ -87,8 +110,15 @@ OPTIONS:
                   medium (5, the default), high (11) or max (21)
     --smooth-time L  stft: distance between the columns, low (0.3 s), medium (0.15 s),
                   high (0.06 s) or max (0.03 s, the default)
-    --png <path>  thr-heatmap / stft: also write the grid as a PNG image (viridis; stft:
-                  on -30 … 10 dB)
+    --db          thr-heatmap: --png draws the decibel matrix (-40 … 10 dB) instead of
+                  the linear one (0 … 0.5); the JSON always carries both
+    --freq-lims A..B
+                  thr-heatmap: also the mean and the peak over A to B Hz, both
+                  included (the view below 100 Hz; its default limits are 20..60),
+                  in the JSON as `freq_lims`
+    --png <path>  thr-heatmap / stft: also write the grid as a PNG image (thr-heatmap:
+                  what the Freq × throttle tab draws by default; stft: viridis on
+                  -30 … 10 dB)
     --project <p> run: take the log (slot A), session, epoch and tool parameters from
                   a project file saved by the GUI; --axis / --channel / --epoch override
 ";
@@ -103,6 +133,8 @@ struct Args {
     epoch_mode: Option<String>,
     set: Vec<(String, f64)>,
     axis: Option<String>,
+    method: Option<String>,
+    smoothing: Option<String>,
     channel: Option<String>,
     session: Option<usize>,
     json: bool,
@@ -113,6 +145,9 @@ struct Args {
     png: Option<PathBuf>,
     smooth_freq: Option<String>,
     smooth_time: Option<String>,
+    db: bool,
+    /// `--freq-lims A..B`, Hz.
+    freq_lims: Option<(f64, f64)>,
     project: Option<PathBuf>,
     file_b: Option<PathBuf>,
     session_b: Option<usize>,
@@ -138,6 +173,11 @@ fn parse_args() -> Result<Args, String> {
             }
             "--smooth-time" => {
                 args.smooth_time = Some(it.next().ok_or("--smooth-time needs a level")?);
+            }
+            "--db" => args.db = true,
+            "--freq-lims" => {
+                let v = it.next().ok_or("--freq-lims needs A..B")?;
+                args.freq_lims = Some(parse_freq_lims(&v)?);
             }
             "--session-b" => {
                 let v = it.next().ok_or("--session-b needs a value")?;
@@ -172,6 +212,10 @@ fn parse_args() -> Result<Args, String> {
                 args.epoch = Some((a, b));
             }
             "--axis" => args.axis = Some(it.next().ok_or("--axis needs a value")?),
+            "--method" => args.method = Some(it.next().ok_or("--method needs a value")?),
+            "--smoothing" => {
+                args.smoothing = Some(it.next().ok_or("--smoothing needs a level")?);
+            }
             "--set" => {
                 let v = it.next().ok_or("--set needs KEY=VALUE[,KEY=VALUE]")?;
                 for pair in v.split(',').filter(|p| !p.trim().is_empty()) {
@@ -484,8 +528,97 @@ fn parse_axis(s: Option<&str>) -> Result<openpid_core::Axis, String> {
     }
 }
 
+/// The two frequencies of `--freq-lims A..B`, Hz, the lower first.
+fn parse_freq_lims(v: &str) -> Result<(f64, f64), String> {
+    let bad = || format!("bad --freq-lims {v}: two frequencies A..B in Hz, A below B");
+    let (a, b) = v.split_once("..").ok_or_else(bad)?;
+    let a: f64 = a.trim().parse().map_err(|_| bad())?;
+    let b: f64 = b.trim().parse().map_err(|_| bad())?;
+    (a.is_finite() && b.is_finite() && a < b)
+        .then_some((a, b))
+        .ok_or_else(bad)
+}
+
 /// The picture of `--png`: width, height and RGBA pixels.
 type Picture = (usize, usize, Vec<u8>);
+
+/// The map of frequency against throttle of `run thr-heatmap`: the result,
+/// and the picture of `--png`, which is what the tab draws by default: its
+/// colours on the fixed scale, in decibels with `--db`. `--smoothing` wins
+/// over the level of the project.
+fn throttle_map(
+    ctx: &openpid_analysis::AnalysisCtx<'_>,
+    channel: ChannelId,
+    args: &Args,
+    project_level: openpid_analysis::ThrottleSmoothing,
+) -> Result<(openpid_analysis::ThrottleHeatmapOutput, Picture), String> {
+    use openpid_analysis::Analysis;
+    use openpid_analysis::throttle::{DB_SCALE, LINEAR_SCALE};
+    let smoothing = match &args.smoothing {
+        Some(level) => openpid_analysis::ThrottleSmoothing::parse(level).ok_or_else(|| {
+            format!("bad --smoothing {level}: low, low-med, medium, med-high, high or 1 to 5")
+        })?,
+        None => project_level,
+    };
+    let p = openpid_analysis::ThrottleHeatmapParams { channel, smoothing };
+    let out = openpid_analysis::ThrottleHeatmap
+        .run(ctx, &p)
+        .map_err(|e| e.to_string())?;
+    let picture = openpid_analysis::render::grid_rgba_range(
+        out.view(args.db),
+        if args.db { DB_SCALE } else { LINEAR_SCALE },
+        openpid_analysis::render::Colormap::default(),
+        true,
+    );
+    Ok((out, picture))
+}
+
+/// The JSON of `run thr-heatmap`: the result and, with `--freq-lims`, the
+/// mean and the peak between the two frequencies as `freq_lims`.
+fn throttle_json(
+    out: &openpid_analysis::ThrottleHeatmapOutput,
+    freq_lims: Option<(f64, f64)>,
+) -> Result<serde_json::Value, String> {
+    let mut v = serde_json::to_value(out).map_err(|e| e.to_string())?;
+    if let Some((lo, hi)) = freq_lims {
+        let (mean, peak) = out.mean_peak_between(false, lo, hi);
+        let (mean_db, peak_db) = out.mean_peak_between(true, lo, hi);
+        v["freq_lims"] = serde_json::json!({
+            "lo_hz": lo, "hi_hz": hi,
+            "mean": mean, "peak": peak, "mean_db": mean_db, "peak_db": peak_db,
+        });
+    }
+    Ok(v)
+}
+
+/// The method of `run step`: `--method`, or the project's.
+fn step_method(
+    arg: Option<&str>,
+    default: openpid_analysis::StepMethod,
+) -> Result<openpid_analysis::StepMethod, String> {
+    match arg {
+        None => Ok(default),
+        Some("division") => Ok(openpid_analysis::StepMethod::Division),
+        Some("wiener") => Ok(openpid_analysis::StepMethod::Wiener),
+        Some(other) => Err(format!("unknown method {other}: division or wiener")),
+    }
+}
+
+/// The smoothing level of `run step`: `--smoothing` by its name, or the
+/// project's.
+fn step_smoothing(arg: Option<&str>, default: usize) -> Result<usize, String> {
+    let levels = openpid_analysis::step_windows::SMOOTHING;
+    let Some(name) = arg else {
+        return Ok(default);
+    };
+    levels
+        .iter()
+        .position(|(level, _)| *level == name)
+        .ok_or_else(|| {
+            let names: Vec<&str> = levels.iter().map(|(level, _)| *level).collect();
+            format!("unknown smoothing level {name}: {}", names.join(", "))
+        })
+}
 
 /// What is wrong with a level given to `--smooth-freq` or `--smooth-time`.
 fn bad_level(option: &str, level: &str) -> String {
@@ -621,7 +754,14 @@ fn cmd_run(args: &Args) -> Result<(), String> {
     let mut image: Option<Picture> = None;
     let json = match analysis {
         "step" => {
-            let p = openpid_analysis::StepParams { axis, ..base.step };
+            let method = step_method(args.method.as_deref(), base.step.method)?;
+            let smoothing = step_smoothing(args.smoothing.as_deref(), base.step.smoothing)?;
+            let p = openpid_analysis::StepParams {
+                axis,
+                method,
+                smoothing,
+                ..base.step
+            };
             let out = openpid_analysis::StepAnalysis
                 .run(&ctx, &p)
                 .map_err(|e| e.to_string())?;
@@ -633,8 +773,30 @@ fn cmd_run(args: &Args) -> Result<(), String> {
             serde_json::to_string_pretty(&v)
         }
         "psd" => {
+            let method = match args.method.as_deref() {
+                None => base.psd.method,
+                Some("curve") => openpid_analysis::PsdMethod::Curve,
+                Some("density") => openpid_analysis::PsdMethod::Density,
+                Some(other) => {
+                    return Err(format!("unknown method {other}: curve or density"));
+                }
+            };
+            let smoothing = match args.smoothing.as_deref() {
+                None => base.psd.smoothing,
+                Some(name) => openpid_analysis::CURVE_LEVELS
+                    .iter()
+                    .position(|level| level.eq_ignore_ascii_case(name))
+                    .ok_or_else(|| {
+                        format!(
+                            "unknown smoothing level {name}: {}",
+                            openpid_analysis::CURVE_LEVELS.join(", ")
+                        )
+                    })?,
+            };
             let p = openpid_analysis::PsdParams {
                 channel,
+                method,
+                smoothing,
                 ..base.psd
             };
             serde_json::to_string_pretty(
@@ -644,15 +806,9 @@ fn cmd_run(args: &Args) -> Result<(), String> {
             )
         }
         "thr-heatmap" => {
-            let p = openpid_analysis::ThrottleHeatmapParams {
-                channel,
-                ..base.throttle
-            };
-            let out = openpid_analysis::ThrottleHeatmap
-                .run(&ctx, &p)
-                .map_err(|e| e.to_string())?;
-            image = Some(openpid_analysis::render::grid_rgba(&out.grid, 0.0, 20.0));
-            serde_json::to_string_pretty(&out)
+            let (out, picture) = throttle_map(&ctx, channel, args, base.throttle.smoothing)?;
+            image = Some(picture);
+            serde_json::to_string_pretty(&throttle_json(&out, args.freq_lims)?)
         }
         "stft" => {
             let (out, picture) = time_map(&ctx, channel, args, base.stft)?;

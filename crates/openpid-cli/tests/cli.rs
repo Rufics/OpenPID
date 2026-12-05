@@ -31,6 +31,7 @@ fn run(args: &[&str]) -> (bool, String, String) {
 fn help_and_version() {
     let (ok, out, _) = run(&["--help"]);
     assert!(ok && out.contains("USAGE"));
+    assert!(out.contains("`performance`: rise time"), "{out}");
     let (ok, out, _) = run(&["--version"]);
     assert!(ok && out.starts_with("openpid "));
     let (ok, _, err) = run(&[]);
@@ -167,6 +168,46 @@ fn run_analyses() {
     let (ok, _, _) = run(&["run", "psd", f, "--out", tmp.to_str().unwrap()]);
     assert!(ok && std::fs::metadata(&tmp).unwrap().len() > 100);
     std::fs::remove_file(&tmp).ok();
+    // the spectrum: the smoothed curve of the whole log unless the density
+    // is asked for (decisions D-001 and D-015)
+    let psd = |extra: &[&str]| {
+        let mut args = vec!["run", "psd", f];
+        args.extend_from_slice(extra);
+        let (ok, out, err) = run(&args);
+        assert!(ok, "{args:?}: {err}");
+        serde_json::from_str::<serde_json::Value>(&out).expect("json")
+    };
+    let curve = psd(&[]);
+    assert_eq!(curve["method"], "curve");
+    assert_eq!(curve["segments"], 1);
+    let density = psd(&["--method", "density"]);
+    assert_eq!(density["method"], "density");
+    assert!(density["segments"].as_u64().unwrap() > 1);
+    assert!(
+        curve["freq"].as_array().unwrap().len() > density["freq"].as_array().unwrap().len(),
+        "one transform of the whole log has more points than a segment"
+    );
+    let moves = |v: &serde_json::Value| {
+        let db: Vec<f64> = v["power_db"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d.as_f64().unwrap())
+            .collect();
+        db.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f64>() / db.len() as f64
+    };
+    // the transform is zero-padded to a power of two
+    let points = curve["freq"].as_array().unwrap().len();
+    assert!((points - 1).is_power_of_two(), "{points}");
+    assert!(moves(&psd(&["--smoothing", "high"])) < moves(&curve));
+    assert!(moves(&psd(&["--smoothing", "max"])) < moves(&psd(&["--smoothing", "high"])));
+    assert!(moves(&psd(&["--smoothing", "low"])) > moves(&curve));
+    // the level names as the reference tool writes them
+    assert_eq!(psd(&["--smoothing", "Medium"]), curve);
+    let (ok, _, err) = run(&["run", "psd", f, "--method", "welch"]);
+    assert!(!ok && err.contains("unknown method welch"), "{err}");
+    let (ok, _, err) = run(&["run", "psd", f, "--smoothing", "none"]);
+    assert!(!ok && err.contains("low, medium, high, max"), "{err}");
     let (ok, _, err) = run(&["run", "nope", f]);
     assert!(!ok && err.contains("unknown analysis"));
     let (ok, _, err) = run(&["run", "step", f, "--axis", "diagonal"]);
@@ -185,6 +226,59 @@ fn run_analyses() {
     let v: serde_json::Value = serde_json::from_str(&out).expect("json");
     let verdicts = v["verdicts"].as_array().expect("verdicts in the step JSON");
     assert_eq!(verdicts.len(), 7);
+    // the performance numbers of the mean curve, by their names
+    let performance = v["performance"].as_object().expect("performance");
+    let mut keys: Vec<&str> = performance.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "bandwidth_hz",
+            "crossover_hz",
+            "phase_margin_deg",
+            "rise_ms",
+            "sensitivity_db",
+            "sensitivity_hz",
+        ]
+    );
+    let number = |key: &str| performance[key].as_f64().unwrap_or_else(|| panic!("{key}"));
+    // yaw of this flight: 0.1 to 0.9 of 1 in 13.6 ms, the loop follows to
+    // 21.7 Hz and amplifies a disturbance by 3.6 dB at most
+    assert!((10.0..20.0).contains(&number("rise_ms")), "{performance:?}");
+    assert!((15.0..30.0).contains(&number("bandwidth_hz")));
+    assert!((2.0..6.0).contains(&number("sensitivity_db")));
+    assert!(number("sensitivity_hz") < 150.0);
+    assert!((30.0..70.0).contains(&number("phase_margin_deg")));
+    assert!(number("crossover_hz") < number("bandwidth_hz"));
+    // the rise time of the verdicts is another reading, in whole samples
+    assert!(v["metrics"]["rise_time_ms"].is_number());
+    // the division by default; smoothing of the gyro changes the windows
+    assert_eq!(v["method"], "division");
+    let used = |extra: &[&str]| {
+        let mut args = vec!["run", "step", sharp, "--epoch", "auto", "--axis", "yaw"];
+        args.extend(extra);
+        let (ok, out, err) = run(&args);
+        assert!(ok, "{err}");
+        let v: serde_json::Value = serde_json::from_str(&out).expect("json");
+        (v["method"].to_string(), v["windows_used"].as_u64().unwrap())
+    };
+    let (_, plain) = used(&[]);
+    let (method, smoothed) = used(&["--smoothing", "high"]);
+    assert_eq!(method, "\"division\"");
+    // it brings back windows that noise had dropped, and the distance to
+    // the median leaves out others: 52 of 54 here
+    assert_ne!(smoothed, plain, "{smoothed} of {plain}");
+    let (method, wiener) = used(&["--method", "wiener"]);
+    assert_eq!(method, "\"wiener\"");
+    assert!(wiener > 0 && wiener != plain, "{wiener} and {plain}");
+    // the other estimate carries the numbers of its own curve
+    let (ok, out, err) = run(&[
+        "run", "step", sharp, "--epoch", "auto", "--axis", "yaw", "--method", "wiener",
+    ]);
+    assert!(ok, "{err}");
+    let w: serde_json::Value = serde_json::from_str(&out).expect("json");
+    assert!(w["performance"]["bandwidth_hz"].is_number());
+    assert_ne!(w["performance"], v["performance"]);
     assert!(
         verdicts
             .iter()
@@ -193,7 +287,17 @@ fn run_analyses() {
     );
     // gentle stick inputs: not enough data at the default threshold
     let (ok, _, err) = run(&["run", "step", f, "--epoch", "auto"]);
+    assert!(
+        !ok && err.contains("was the stick 20 deg/s from its centre"),
+        "{err}"
+    );
+    // ... nor for the former estimate, at its own threshold
+    let (ok, _, err) = run(&["run", "step", f, "--epoch", "auto", "--method", "wiener"]);
     assert!(!ok && err.contains("above 80 deg/s"), "{err}");
+    let (ok, _, err) = run(&["run", "step", f, "--method", "curve"]);
+    assert!(!ok && err.contains("division or wiener"), "{err}");
+    let (ok, _, err) = run(&["run", "step", f, "--smoothing", "low-med"]);
+    assert!(!ok && err.contains("off, low, medium, high"), "{err}");
     let (ok, _, err) = run(&["run", "step", f, "--epoch", "active"]);
     assert!(!ok && err.contains("shorter than 20 s"), "{err}");
     let short = log("betaflight-4.5.1-two-sessions.bbl");
@@ -376,14 +480,143 @@ fn png_of_a_heatmap() {
         &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]
     );
     assert!(
-        bytes.len() > 4 * 101 * 100,
-        "101 throttle bins × frequency rows"
+        bytes.len() > 4 * 100 * 100,
+        "100 throttle columns × frequency rows"
     );
     let (ok, _, err) = run(&["run", "stft", f, "--png", png.to_str().unwrap()]);
     assert!(ok, "{err}");
     let (ok, _, err) = run(&["run", "psd", f, "--png", png.to_str().unwrap()]);
     assert!(!ok && err.contains("--png is for"), "{err}");
     std::fs::remove_file(&png).ok();
+}
+
+/// Width and height of a PNG, from its IHDR chunk.
+fn png_size(bytes: &[u8]) -> (u32, u32) {
+    let be = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    (be(16), be(20))
+}
+
+#[test]
+fn thr_heatmap_command() {
+    let l = log("betaflight-2025.12.2-btfl_027.bbl");
+    let f = l.to_str().unwrap();
+    let json = |args: &[&str]| -> serde_json::Value {
+        let mut all = vec!["run", "thr-heatmap", f];
+        all.extend_from_slice(args);
+        let (ok, out, err) = run(&all);
+        assert!(ok, "{args:?}: {err}");
+        serde_json::from_str(&out).expect("json")
+    };
+    // the JSON carries the two printed numbers of both matrices, the
+    // segments per column and both grids: 100 columns, rows to half the rate
+    let v = json(&[]);
+    assert_eq!(v["smoothing"], "medium");
+    assert_eq!(v["counts"].as_array().unwrap().len(), 100);
+    // the segment zero-padded to the next power of two: rows 0 … nfft / 2
+    let nfft = v["nfft"].as_u64().unwrap() as usize;
+    assert_eq!(
+        nfft,
+        (v["nperseg"].as_u64().unwrap() as usize).next_power_of_two()
+    );
+    let rows = nfft / 2 + 1;
+    for grid in ["grid", "grid_db"] {
+        assert_eq!(v[grid]["x"].as_array().unwrap().len(), 100, "{grid}");
+        assert_eq!(v[grid]["y"].as_array().unwrap().len(), rows, "{grid}");
+        assert_eq!(v[grid]["z"].as_array().unwrap().len(), 100 * rows);
+    }
+    assert_eq!(v["grid"]["x"][0], 0.5);
+    let fs = v["fs"].as_f64().unwrap();
+    let top = v["grid"]["y"][rows - 1].as_f64().unwrap();
+    assert!((top - fs / 2.0).abs() < 1e-6);
+    let number = |v: &serde_json::Value, key: &str| v[key].as_f64().expect("a number");
+    let (mean, peak) = (number(&v, "mean"), number(&v, "peak"));
+    assert!(mean > 0.0 && peak > mean, "{mean} {peak}");
+    assert!(number(&v, "peak_db") > number(&v, "mean_db"));
+    // the mean and the peak are those of the grid from 100 Hz up
+    let values = |key: &str| -> Vec<f64> {
+        v["grid"][key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_f64().unwrap())
+            .collect()
+    };
+    let (y, z) = (values("y"), values("z"));
+    let between = |lo: f64, hi: f64| {
+        let rows: Vec<usize> = (0..rows).filter(|r| y[*r] >= lo && y[*r] <= hi).collect();
+        let cells: Vec<f64> = rows
+            .iter()
+            .flat_map(|r| z[r * 100..(r + 1) * 100].iter().copied())
+            .collect();
+        (
+            cells.iter().sum::<f64>() / cells.len() as f64,
+            cells.iter().copied().fold(0.0, f64::max),
+        )
+    };
+    let (m, p) = between(100.0, f64::INFINITY);
+    assert!((m - mean).abs() < 1e-12 && (p - peak).abs() < 1e-12);
+    // --freq-lims adds the numbers of the view below 100 Hz, between them
+    let lims = json(&["--freq-lims", "20..60"]);
+    assert_eq!(lims["freq_lims"]["lo_hz"], 20.0);
+    assert_eq!(lims["freq_lims"]["hi_hz"], 60.0);
+    let (m, p) = between(20.0, 60.0);
+    assert!((number(&lims["freq_lims"], "mean") - m).abs() < 1e-12);
+    assert!((number(&lims["freq_lims"], "peak") - p).abs() < 1e-12);
+    assert!(number(&lims["freq_lims"], "peak_db") >= number(&lims["freq_lims"], "mean_db"));
+    assert_eq!(lims["mean"], v["mean"]);
+    assert!(v.get("freq_lims").is_none());
+    for bad in ["60..20", "20", "a..60"] {
+        let (ok, _, err) = run(&["run", "thr-heatmap", f, "--freq-lims", bad]);
+        assert!(!ok && err.contains("bad --freq-lims"), "{bad}: {err}");
+    }
+    // --smoothing by name or by number: a wider kernel lowers the peak
+    let high = json(&["--smoothing", "high"]);
+    assert_eq!(high["smoothing"], "high");
+    assert!(number(&high, "peak") < peak);
+    assert_eq!(high["counts"], v["counts"]);
+    let low = json(&["--smoothing", "1"]);
+    assert_eq!(low["smoothing"], "low");
+    assert!(number(&low, "peak") > peak);
+    let (ok, _, err) = run(&["run", "thr-heatmap", f, "--smoothing", "strong"]);
+    assert!(!ok && err.contains("bad --smoothing strong"), "{err}");
+    let (ok, _, err) = run(&["run", "thr-heatmap", f, "--smoothing"]);
+    assert!(!ok && err.contains("--smoothing needs a level"), "{err}");
+    // --png draws the linear matrix as the tab does by default, --db the
+    // decibel one; the JSON is the same either way
+    let (linear, decibels) = (temp("thr-linear.png"), temp("thr-db.png"));
+    let with_png = json(&["--png", linear.to_str().unwrap()]);
+    assert_eq!(with_png, v);
+    let with_db = json(&["--db", "--png", decibels.to_str().unwrap()]);
+    assert_eq!(with_db, v);
+    let (a, b) = (
+        std::fs::read(&linear).unwrap(),
+        std::fs::read(&decibels).unwrap(),
+    );
+    assert_eq!(png_size(&a), (100, rows as u32));
+    assert_eq!(png_size(&b), (100, rows as u32));
+    assert_ne!(a, b, "two different pictures");
+    std::fs::remove_file(&linear).ok();
+    std::fs::remove_file(&decibels).ok();
+    // a project gives the level; the parameters of a project saved before
+    // the map followed the reference tool are ignored
+    let project = temp("thr.openpid.json");
+    std::fs::write(
+        &project,
+        format!(
+            r#"{{"version":2,"slots":[{{"path":"{}","session":0}}],"throttle":{{"smoothing":"low","segment_s":0.2,"half_window":6.0,"window":"hann","max_hz":1000.0,"smooth_throttle":8,"smooth_freq_frac":0.01}}}}"#,
+            f.replace('\\', "/")
+        ),
+    )
+    .unwrap();
+    let (ok, out, err) = run(&["run", "thr-heatmap", "--project", project.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    let from_project: serde_json::Value = serde_json::from_str(&out).expect("json");
+    assert_eq!(from_project["smoothing"], "low");
+    assert_eq!(from_project["peak"], low["peak"]);
+    std::fs::remove_file(&project).ok();
+    // and the help names the options
+    let (_, help, _) = run(&["--help"]);
+    assert!(help.contains("--smoothing") && help.contains("--db") && help.contains("--freq-lims"));
 }
 
 #[test]
@@ -506,7 +739,7 @@ fn run_takes_the_log_and_parameters_from_a_project() {
     std::fs::write(
         &project,
         format!(
-            r#"{{"version":1,"slots":[{{"path":"{}","session":0,"epoch":{{"start_s":2.0,"end_s":8.0}}}}],"axis":"pitch","step":{{"cutoff_hz":40.0,"window_s":1.5,"min_input":20.0}}}}"#,
+            r#"{{"version":1,"slots":[{{"path":"{}","session":0,"epoch":{{"start_s":2.0,"end_s":8.0}}}}],"axis":"pitch","step":{{"method":"wiener","cutoff_hz":40.0,"window_s":1.5,"min_input":20.0}}}}"#,
             log.to_str().unwrap().replace('\\', "/")
         ),
     )
@@ -521,7 +754,7 @@ fn run_takes_the_log_and_parameters_from_a_project() {
     std::fs::write(
         &whole_project,
         format!(
-            r#"{{"version":1,"slots":[{{"path":"{}","session":0}}],"axis":"pitch","step":{{"min_input":20.0}}}}"#,
+            r#"{{"version":1,"slots":[{{"path":"{}","session":0}}],"axis":"pitch","step":{{"method":"wiener","min_input":20.0}}}}"#,
             log.to_str().unwrap().replace('\\', "/")
         ),
     )

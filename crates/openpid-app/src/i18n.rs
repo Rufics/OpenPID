@@ -70,6 +70,7 @@ pub fn tr_text(en: &str) -> String {
 /// English → Ukrainian, sorted by the English key (binary search).
 static UA: &[(&str, &str)] = &[
     ("1 change proposed", "запропоновано 1 зміну"),
+    ("< 100 Hz", "< 100 Гц"),
     ("< step", "< крок"),
     ("Acceleration", "Прискорення"),
     ("Add log", "Додати лог"),
@@ -92,6 +93,7 @@ static UA: &[(&str, &str)] = &[
     ("Axes", "Осі"),
     ("Axis", "Вісь"),
     ("Back", "Назад"),
+    ("Bandwidth", "Смуга пропускання"),
     ("Battery", "Батарея"),
     ("Blackbox Explorer", "Blackbox Explorer"),
     (
@@ -133,6 +135,7 @@ static UA: &[(&str, &str)] = &[
     ("Corrupt frames", "Пошкоджені кадри"),
     ("Count", "Кількість"),
     ("Craft name", "Назва апарата"),
+    ("Crossover freq", "Частота перетину"),
     ("Cursor", "Курсор"),
     ("Custom", "Власні"),
     ("Cut-off", "Зріз"),
@@ -152,12 +155,14 @@ static UA: &[(&str, &str)] = &[
     ("Data", "Дані"),
     ("Debug", "Налагодження"),
     ("Debug mode", "Режим debug"),
+    ("Decibels", "Децибели"),
     ("Decoder", "Декодер"),
     ("Delay", "Затримка"),
     ("Desynchronised frames", "Розсинхронізовані кадри"),
     ("Details", "Деталі"),
     ("Differences only", "Лише відмінності"),
     ("Display", "Показ"),
+    ("Dist. to median", "Відст. до медіани"),
     ("Done", "Готово"),
     ("Drop a log here, or", "Перетягніть лог сюди або"),
     ("Dyn max", "Дин. макс"),
@@ -179,6 +184,7 @@ static UA: &[(&str, &str)] = &[
     ("Flight modes", "Режими польоту"),
     ("Frames", "Кадри"),
     ("Freestyle", "Фрістайл"),
+    ("Freq lims", "Межі частот"),
     ("Freq smoothing", "Згладж. частоти"),
     ("Freq × throttle", "Частота × газ"),
     ("Freq × time", "Частота × час"),
@@ -196,6 +202,7 @@ static UA: &[(&str, &str)] = &[
     ("Help", "Довідка"),
     ("Hide the control panel", "Сховати панель керування"),
     ("High input", "Сильний вхід"),
+    ("High limit", "Верхня межа"),
     ("I gain", "Підсилення I"),
     ("I-term", "I-складова"),
     ("I-term relax", "I-term relax"),
@@ -203,7 +210,8 @@ static UA: &[(&str, &str)] = &[
     ("Keyboard shortcuts", "Гарячі клавіші"),
     ("LPF headroom", "запас над LPF"),
     ("Language", "Мова"),
-    ("Latency", "Затримка"),
+    ("Latency", "Затримка відгуку"),
+    ("Latency | SP-gyro delay", "Затримка | уставка→гіро"),
     ("Light", "Світла"),
     ("Link scales", "Спільна шкала"),
     ("Log", "Лог"),
@@ -213,12 +221,15 @@ static UA: &[(&str, &str)] = &[
     ("Log viewer", "Перегляд логу"),
     ("Logging rate", "Частота запису"),
     ("Logs", "Логи"),
+    ("Low limit", "Нижня межа"),
     ("Low-pass 1", "Low-pass 1"),
     ("Low-pass 2", "Low-pass 2"),
     ("Master multiplier", "Загальний множник"),
     ("Max", "Макс"),
     ("Max frequency", "Макс. частота"),
+    ("Max start", "Макс. старт"),
     ("Menu", "Меню"),
+    ("Method", "Метод"),
     ("Min", "Мін"),
     ("Min input", "Мін. вхід"),
     ("Min segments", "Мін. сегментів"),
@@ -279,15 +290,20 @@ static UA: &[(&str, &str)] = &[
     ("PID sum", "Сума PID"),
     ("PID yaw", "PID yaw"),
     ("Pause", "Пауза"),
+    ("Peak", "Пік"),
     ("Peak prominence", "Виразність піка"),
+    ("Peak | Latency", "Пік | Затримка"),
     ("Peaks", "Піки"),
     ("Per motor", "По моторах"),
+    ("Phase margin", "Запас за фазою"),
+    ("Phase margin | Crossover", "Запас за фазою | перетин"),
     ("Pitch D gain", "D по pitch"),
     ("Pitch P & I gain", "P та I по pitch"),
     ("Play", "Відтворити"),
     ("Player", "Плеєр"),
     ("Plot as PNG…", "Графік як PNG…"),
     ("Plot colours", "Кольори графіків"),
+    ("Plots", "Графіки"),
     ("Position", "Позиція"),
     ("Prefilt", "До фільтра"),
     ("Prefilt (dotted)", "До фільтра (пунктир)"),
@@ -316,14 +332,16 @@ static UA: &[(&str, &str)] = &[
     ("Reset to log", "Скинути до логу"),
     ("Residual", "Залишок"),
     ("Rise max", "Підйом макс"),
+    ("Rise time", "Час наростання"),
+    ("Rise time | Bandwidth", "Наростання | Смуга"),
     ("Roll:pitch ratio", "Співвідношення roll:pitch"),
     ("Rules", "Правила"),
     (
         "Rules are hints with their evidence, not an autotune: apply one change, fly, compare the new log.",
         "Правила — підказки з доказами, не autotune: застосуйте одну зміну, політайте, порівняйте новий лог.",
     ),
-    ("SP-gyro delay (xcorr)", "Затримка уставка→гіро (xcorr)"),
-    ("SR latency (50 %)", "Затримка відгуку (50 %)"),
+    ("SP-gyro delay", "Затримка уставка→гіро"),
+    ("SP-gyro delay (ms)", "уставка→гіро (мс)"),
     ("Sample step", "Крок семплів"),
     ("Samples", "Семпли"),
     ("Save as…", "Зберегти як…"),
@@ -332,6 +350,9 @@ static UA: &[(&str, &str)] = &[
     ("Search", "Пошук"),
     ("Sections", "Розділи"),
     ("Segment", "Сегмент"),
+    ("Sensitivity freq", "Частота чутливості"),
+    ("Sensitivity peak", "Пік чутливості"),
+    ("Sensitivity peak | freq", "Пік чутливості | частота"),
     ("Setpoint", "Уставка"),
     ("Settings", "Налаштування"),
     ("Settling max", "Усталення макс"),
@@ -383,7 +404,6 @@ static UA: &[(&str, &str)] = &[
     ("Throttle", "Газ"),
     ("Throttle boost", "Throttle boost"),
     ("Throttle curve", "Крива газу"),
-    ("Throttle window ±", "Вікно газу ±"),
     ("Time smoothing", "Згладж. часу"),
     ("To start", "На початок"),
     ("Touch mode", "Сенсорний режим"),
@@ -402,6 +422,7 @@ static UA: &[(&str, &str)] = &[
     ),
     ("Unmapped fields", "Незіставлені поля"),
     ("User guide", "Посібник користувача"),
+    ("Wiener with cut-off", "Вінер із частотою зрізу"),
     ("Window", "Вікно"),
     ("Y correction", "Корекція Y"),
     ("Y max", "Y макс."),
@@ -433,8 +454,16 @@ static UA: &[(&str, &str)] = &[
         "після встановлення тур із семи кроків починається, щойно відкрито перший лог",
     ),
     (
+        "a local regression of the gyro before the response is computed: off, 5, 11 or 21 samples; it brings back windows that noise had dropped, and blurs a sharp step",
+        "локальна регресія гіроскопа перед обчисленням відгуку: вимк., 5, 11 або 21 відлік; повертає вікна, відкинуті через шум, і розмиває різку сходинку",
+    ),
+    (
         "a logarithmic frequency axis on the full spectrum",
         "логарифмічна вісь частот на повному спектрі",
+    ),
+    (
+        "a moving average of the curve's decibels over 51, 151, 301 or 601 points, as in the reference tool; medium by default. The points are closer for a longer log, so the same level is a narrower band",
+        "ковзне середнє децибелів кривої по 51, 151, 301 або 601 точці, як в еталонному інструменті; за замовчуванням середнє. Що довший лог, то ближчі точки, тож той самий рівень — вужча смуга",
     ),
     (
         "a moving average of the power over 0, 2, 4, 8, 16 or 32 Hz; medium (8 Hz) by default",
@@ -451,6 +480,14 @@ static UA: &[(&str, &str)] = &[
     (
         "a term of the PID output, in the firmware's units, on the axis rows",
         "складова виходу PID в одиницях прошивки, у рядках осей",
+    ),
+    (
+        "a window counts only when its response starts within this of zero, as in the web edition of the reference tool; raise it for a craft whose gyro moves with the stick at once",
+        "вікно зараховується, лише якщо його відгук починається не далі від нуля, ніж це значення, як у вебверсії еталонного інструмента; збільште для апарата, гіроскоп якого рухається разом зі стіком одразу",
+    ),
+    (
+        "a window counts only when the level its response settles at lies within three scaled median absolute deviations of the median of the other windows, as in the web edition of the reference tool; off takes every window that stays between 0.5 and 1.5",
+        "вікно зараховується, лише якщо рівень, на якому усталюється його відгук, лежить у межах трьох масштабованих медіанних абсолютних відхилень від медіани інших вікон, як у вебверсії еталонного інструмента; вимкнено — враховується кожне вікно, що лишається між 0,5 та 1,5",
     ),
     ("all", "усі"),
     (
@@ -486,6 +523,8 @@ static UA: &[(&str, &str)] = &[
         "back to the filters the log flew with",
         "повернутися до фільтрів, з якими літав лог",
     ),
+    ("bandwidth (Hz)", "смуга (Гц)"),
+    ("below 100 Hz", "нижче 100 Гц"),
     ("below 100 Hz (1 s segments)", "нижче 100 Гц (сегменти 1 с)"),
     ("changes proposed", "змін запропоновано"),
     ("channel", "канал"),
@@ -508,6 +547,11 @@ static UA: &[(&str, &str)] = &[
         "copy the rows shown as tab-separated text, to paste into a spreadsheet or a message",
         "скопіювати показані рядки як текст із табуляцією, щоб вставити в таблицю чи повідомлення",
     ),
+    ("crossover (Hz)", "перетин (Гц)"),
+    (
+        "dB (20·log10 of the amplitude) shows weak and strong lines at once, as the reference tool; linear shows the strongest only",
+        "dB (20·log10 амплітуди) показує слабкі й сильні лінії разом, як в еталонному інструменті; лінійна — лише найсильніші",
+    ),
     ("debug", "налагодження"),
     ("delay", "затримка"),
     ("delay (ms)", "затримка (мс)"),
@@ -517,10 +561,6 @@ static UA: &[(&str, &str)] = &[
         "тягніть ручку або вікно; подвійний клік = весь лог",
     ),
     ("drives LPF1", "керує LPF1"),
-    (
-        "each throttle bin averages the segments within this distance of it",
-        "кожен бін газу усереднює сегменти в межах цієї відстані від нього",
-    ),
     ("empty", "порожній"),
     ("end", "кінець"),
     ("end = cursor", "кінець = курсор"),
@@ -568,6 +608,10 @@ static UA: &[(&str, &str)] = &[
         "наскільки щільно стоять стовпці: кожен — спектр 0.3 с логу, через 0.3 с (низька), 0.15 (середня), 0.06 (висока) або 0.03 с (максимальна); уздовж часу нічого не усереднюється",
     ),
     (
+        "how far a cell is spread over its neighbours along the throttle and the frequency: higher reads calmer and lowers the peaks",
+        "наскільки комірка розмивається на сусідні вздовж газу й частоти: вище дає спокійнішу карту й нижчі піки",
+    ),
+    (
         "how far a noise peak must stand above the spectrum around it to count",
         "наскільки пік шуму має підніматися над спектром довкола, щоб його врахувати",
     ),
@@ -578,6 +622,10 @@ static UA: &[(&str, &str)] = &[
     (
         "how far from 1 the settled response may be: 0.10 is within 10 %",
         "наскільки усталений відгук може відрізнятися від 1: 0.10 — у межах 10 %",
+    ),
+    (
+        "how far the open loop's phase is from -180° at the crossover: the less, the nearer the loop is to oscillating",
+        "наскільки фаза розімкненого контуру далека від -180° на частоті перетину: що менше, то ближче контур до коливань",
     ),
     (
         "how many automatic peaks to mark on each solid line, from 20 Hz up; 0 = none",
@@ -629,10 +677,6 @@ static UA: &[(&str, &str)] = &[
     (
         "length of each piece of the log the response is computed on; longer windows see slow settling, shorter ones give more windows",
         "довжина кожного шматка логу, на якому рахується відгук; довші вікна бачать повільне встановлення, коротші дають більше вікон",
-    ),
-    (
-        "length of each spectrum along the log: longer gives finer frequency steps, fewer segments per throttle bin",
-        "довжина кожного спектра вздовж логу: довший дає дрібніший крок частоти й менше сегментів на бін газу",
     ),
     (
         "length of each spectrum segment: longer gives finer frequency steps and fewer averages",
@@ -741,6 +785,7 @@ static UA: &[(&str, &str)] = &[
     ("overshoot", "перерегулювання"),
     ("peak", "пік"),
     ("phase (deg)", "фаза (°)"),
+    ("phase margin (°)", "запас за фазою (°)"),
     (
         "playback speed relative to the flight",
         "швидкість відтворення відносно польоту",
@@ -754,6 +799,7 @@ static UA: &[(&str, &str)] = &[
         "position in % (100 = the gains as flown)",
         "позиція у % (100 = коефіцієнти як у польоті)",
     ),
+    ("power density", "щільність потужності"),
     ("power density (dB)", "густина потужності (дБ)"),
     (
         "power in decibels (10·log10) instead of unit²/Hz",
@@ -768,9 +814,12 @@ static UA: &[(&str, &str)] = &[
     ("response", "відгук"),
     ("rest", "спокої"),
     ("rise", "підйом"),
+    ("rise time (ms)", "наростання (мс)"),
     ("rows differ", "рядків різняться"),
     ("rpm", "об/хв"),
     ("running", "рахується"),
+    ("sensitivity (Hz)", "чутливість (Гц)"),
+    ("sensitivity (dB)", "чутливість (дБ)"),
     ("session", "сесія"),
     ("setpoint", "уставка"),
     ("setpoint minus gyro", "уставка мінус гіро"),
@@ -789,6 +838,11 @@ static UA: &[(&str, &str)] = &[
     ("sim as flown", "sim як у польоті"),
     ("sim as flown (dashed)", "sim як у польоті (пунктир)"),
     ("smooth", "згладжування"),
+    ("smoothed curve", "згладжена крива"),
+    (
+        "smoothed curve: one transform of the whole log with its decibels smoothed, as the reference tool draws it; broad noise shows well, a steady tone almost vanishes. power density: averaged segments (Welch); noise reads its true density and a steady tone stands out",
+        "згладжена крива: одне перетворення всього логу зі згладженими децибелами, як малює еталонний інструмент; широкий шум видно добре, сталий тон майже зникає. щільність потужності: усереднені сегменти (Велч); шум читається за справжньою щільністю, сталий тон виразний",
+    ),
     ("smoothing", "згладжування"),
     ("solo", "лише цей"),
     (
@@ -838,12 +892,32 @@ static UA: &[(&str, &str)] = &[
         "значення debug-режиму логу, в окремому рядку",
     ),
     (
+        "the delay from setpoint to gyro, by cross-correlation",
+        "затримка від уставки до гіро за взаємною кореляцією",
+    ),
+    (
         "the filtered gyro, what the PID controller sees",
         "відфільтроване гіро, те, що бачить PID-регулятор",
     ),
     (
         "the flight modes active at the pointer or the cursor, on the same card",
         "режими польоту під вказівником або курсором, на тій самій картці",
+    ),
+    (
+        "the frequencies from 0 to 100 Hz, with dashed lines at the two frequency limits and the printed mean and peak taken between them instead of from 100 Hz up; the maps are the same",
+        "частоти від 0 до 100 Гц, з пунктирними лініями на двох межах частот, а надруковані середнє та пік беруться між ними замість від 100 Гц і вище; карти ті самі",
+    ),
+    (
+        "the frequency at which the closed loop falls to -3 dB: up to there the gyro follows the setpoint",
+        "частота, на якій замкнений контур спадає до -3 дБ: до неї гіро йде за уставкою",
+    ),
+    (
+        "the frequency at which the loop amplifies a disturbance the most",
+        "частота, на якій контур підсилює збурення найбільше",
+    ),
+    (
+        "the frequency at which the open-loop gain is 0 dB",
+        "частота, на якій підсилення розімкненого контуру дорівнює 0 дБ",
     ),
     (
         "the frequency the notch removes; 0 switches it off",
@@ -899,6 +973,22 @@ static UA: &[(&str, &str)] = &[
     ),
     ("the lowest notch centre", "найнижчий центр notch"),
     (
+        "the map in decibels of a power density, on −40 … 10 dB, instead of the linear one on 0 … 0.5; an empty throttle bin is −40 dB",
+        "карта в децибелах густини потужності, на шкалі −40 … 10 дБ, замість лінійної на 0 … 0.5; порожній бін газу має −40 дБ",
+    ),
+    (
+        "the mean and the largest cell of this map between the two frequency limits, both included; a cell is not the amplitude of a tone",
+        "середнє та найбільша комірка цієї карти між двома межами частот, обидві включно; комірка не є амплітудою тону",
+    ),
+    (
+        "the mean and the largest cell of this map, from 100 Hz up; a cell is not the amplitude of a tone",
+        "середнє та найбільша комірка цієї карти, від 100 Гц і вище; комірка не є амплітудою тону",
+    ),
+    (
+        "the most the loop amplifies a disturbance: below 4 dB is comfortable, 6 dB and more is too little stability margin",
+        "найбільше підсилення збурення контуром: менше 4 дБ — спокійно, 6 дБ і більше — замалий запас стійкості",
+    ),
+    (
         "the motor outputs, in the row under the axes (%)",
         "виходи моторів, у рядку під осями (%)",
     ),
@@ -913,6 +1003,10 @@ static UA: &[(&str, &str)] = &[
     (
         "the notch quality: higher is narrower, with less delay and less removed",
         "добротність notch: вища — вужчий, з меншою затримкою і меншим вирізанням",
+    ),
+    (
+        "the peak of the mean response; the bar is the spread of the windows' peaks",
+        "пік середнього відгуку; риска — розкид піків окремих вікон",
     ),
     ("the rate the pilot asked for", "швидкість, яку задав пілот"),
     (
@@ -957,8 +1051,20 @@ static UA: &[(&str, &str)] = &[
         "момент, який показують курсор і спектри",
     ),
     (
+        "the time the mean response takes from 10 % to 90 % of 1",
+        "час, за який середній відгук проходить від 10 % до 90 % від 1",
+    ),
+    (
+        "the time the response takes to reach 50 % (SR latency); the bar is its spread over the windows",
+        "час, за який відгук сягає 50 % (SR latency); риска — його розкид між вікнами",
+    ),
+    (
         "the top of the frequency axes; auto: half the logging rate",
         "верх осей частоти; auto: половина частоти логування",
+    ),
+    (
+        "the two frequencies between which the printed mean and peak are taken, both included, drawn as dashed lines; 20 and 60 Hz by default, at most half the logging rate",
+        "дві частоти, між якими беруться надруковані середнє та пік, обидві включно, позначені пунктирними лініями; типово 20 і 60 Гц, не більше половини частоти запису",
     ),
     (
         "the unfiltered gyro beside the filtered one; the gyro only",
@@ -986,6 +1092,10 @@ static UA: &[(&str, &str)] = &[
         "значення, що малюється найяскравішим; щонайменше на 1 дБ вище за Z мін.",
     ),
     (
+        "the value drawn in the brightest colour",
+        "значення найяскравішого кольору",
+    ),
+    (
         "the verdict table: every log and axis against the targets",
         "таблиця вердиктів: кожен лог і вісь проти цілей",
     ),
@@ -1002,7 +1112,6 @@ static UA: &[(&str, &str)] = &[
     ("time (ms)", "час (мс)"),
     ("time (s)", "час (с)"),
     ("timeline", "таймлайн"),
-    ("top of the frequency axis", "верх осі частот"),
     (
         "top of the frequency axis; auto: half the logging rate, as far as the map goes",
         "верх осі частот; авто: половина частоти запису, доки сягає карта",
@@ -1030,12 +1139,12 @@ static UA: &[(&str, &str)] = &[
         "пройти вкладками зараз, на відкритому лозі",
     ),
     (
-        "what the Latency plots show: the time the mean response takes to reach 50 % (SR latency), or the delay from setpoint to gyro by cross-correlation",
-        "що показують графіки затримки: час, за який середній відгук сягає 50 %, або затримку від уставки до гіро за взаємною кореляцією",
-    ),
-    (
         "what the rows show, on roll, pitch and yaw",
         "що показують ряди, на roll, pitch і yaw",
+    ),
+    (
+        "what the two narrow plots beside each response show, one point per log",
+        "що показують два вузькі графіки біля кожного відгуку, по точці на лог",
     ),
     (
         "what was read from the file: samples, frames, and what could not be read",
@@ -1047,6 +1156,10 @@ static UA: &[(&str, &str)] = &[
         "де закінчуються кольори, у децибелах: фіксована шкала, на якій усі логи читаються однаково; автоматична, від фонового шуму до найсильніших ліній карт, для тихого логу; або два краї, задані вручну",
     ),
     (
+        "where the colours end: the fixed scale, on which every log and every map reads alike; automatic, the 99th percentile of the log's maps above 20 Hz, for a quiet log; or a maximum typed in",
+        "де закінчуються кольори: фіксована шкала, на якій усі логи й усі карти читаються однаково; автоматична, 99-й перцентиль карт логу вище 20 Гц, для тихого логу; або стеля, задана вручну",
+    ),
+    (
         "whether the log is fit for analysis: its rate, length, what was logged, and the fix where something is missing",
         "чи придатний лог для аналізу: частота, тривалість, що записано, і як виправити, якщо чогось бракує",
     ),
@@ -1056,6 +1169,11 @@ static UA: &[(&str, &str)] = &[
     ),
     ("whole log", "весь лог"),
     ("whole log, every slot", "весь лог, усі слоти"),
+    ("windowed division", "ділення у вікнах"),
+    (
+        "windowed division: windows of 2 s every 0.05 s, the gyro's spectrum divided by the setpoint's; a window counts when the stick was 20 °/s from its centre on average and its response stays between 0.5 and 1.5 after 150 ms; the plain mean of those, as the reference tool computes it. Wiener with cut-off: OpenPID's former estimate, which rounds a sharp response and reads a peak a little high",
+        "ділення у вікнах: вікна по 2 с кожні 0,05 с, спектр гіроскопа ділиться на спектр setpoint; вікно зараховується, якщо стік у середньому був за 20 °/с від центру, а відгук після 150 мс лишається між 0,5 та 1,5; звичайне середнє таких вікон, як рахує еталонний інструмент. Вінер із частотою зрізу: попередня оцінка OpenPID, яка заокруглює різкий відгук і трохи завищує пік",
+    ),
     ("windows", "вікна"),
     (
         "windows above this rate form the \"high input\" group, drawn apart from the low one",
