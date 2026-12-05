@@ -92,7 +92,8 @@ OPTIONS:
                   frequency the printed delays are read at (default 25)
     --epoch A..B  Analyse only seconds A to B of the session; `auto` trims the
                   take-off and landing (throttle / motor rpm), `active` takes
-                  the most active 20 s (stick input)
+                  the most active 20 s (stick input), `ends` leaves out the
+                  first and the last second as other analysis tools do
     --axis AXIS   roll, pitch or yaw
     --method M    step: `division` (the default) is the gyro's spectrum divided by
                   the setpoint's in windows of 2 s, as the reference tool computes it;
@@ -135,7 +136,7 @@ struct Args {
     analysis: Option<String>,
     file: Option<PathBuf>,
     epoch: Option<(f64, f64)>,
-    /// `auto` or `active` from `--epoch`.
+    /// `auto`, `active` or `ends` from `--epoch`.
     epoch_mode: Option<String>,
     set: Vec<(String, f64)>,
     axis: Option<String>,
@@ -199,14 +200,16 @@ fn parse_args() -> Result<Args, String> {
                 args.project = Some(PathBuf::from(it.next().ok_or("--project needs a path")?));
             }
             "--epoch" => {
-                let v = it.next().ok_or("--epoch needs A..B, auto or active")?;
-                if v == "auto" || v == "active" {
+                let v = it
+                    .next()
+                    .ok_or("--epoch needs A..B, auto, active or ends")?;
+                if v == "auto" || v == "active" || v == "ends" {
                     args.epoch_mode = Some(v);
                     continue;
                 }
                 let (a, b) = v
                     .split_once("..")
-                    .ok_or("--epoch needs the form A..B, auto or active")?;
+                    .ok_or("--epoch needs the form A..B, auto, active or ends")?;
                 let a: f64 = a
                     .trim()
                     .parse()
@@ -725,6 +728,10 @@ fn cmd_run(args: &Args) -> Result<(), String> {
         Some("active") => Some(
             openpid_analysis::epoch::most_active(s, openpid_analysis::epoch::ACTIVE_WINDOW_S)
                 .ok_or("--epoch active: no setpoint, or the log is shorter than 20 s")?,
+        ),
+        Some("ends") => Some(
+            openpid_analysis::epoch::cut_ends(s)
+                .ok_or("--epoch ends: the log is 2 s or shorter")?,
         ),
         _ => args
             .epoch
