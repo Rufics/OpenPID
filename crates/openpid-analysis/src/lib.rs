@@ -41,7 +41,7 @@ pub use recommend::{Finding, FindingStatus, Recommend, RecommendOutput, Recommen
 pub use rpm::{RpmEstimateOutput, RpmEstimateParams, RpmEstimator};
 pub use step::{StepAnalysis, StepMethod, StepMetrics, StepOutput, StepParams, StepSpread};
 pub use step_performance::StepPerformance;
-pub use stft::{StftAnalysis, StftOutput, StftParams};
+pub use stft::{FreqSmoothing, StftAnalysis, StftOutput, StftParams, TimeSmoothing};
 pub use targets::{StepTargets, TargetPreset, Verdict, VerdictLevel, verdicts};
 pub use throttle::{
     RpmOverlay, Smoothing as ThrottleSmoothing, ThrottleHeatmap, ThrottleHeatmapOutput,

@@ -42,7 +42,10 @@ COMMANDS:
                              matrix with the mean and the peak printed on each, from
                              100 Hz up (--smoothing sets the level, --freq-lims adds
                              the numbers of the view below 100 Hz)
-             stft            frequency x time heatmap of --channel
+             stft            frequency x time map of --channel: a column per segment of
+                             0.3 s, zero-padded to a power of two, rows to half the log
+                             rate, a power density in decibels (--smooth-freq and
+                             --smooth-time set the two levels)
              motor-noise     per-motor harmonic amplitudes on the gyro (needs gyro.raw.<axis>;
                              motor speeds from eRPM or the rpm estimate)
              rpm             motor speed estimated from the gyro's noise peaks (needs
@@ -103,6 +106,10 @@ OPTIONS:
     --example     gen: print the default spec instead of generating
     --raw         Skip firmware-profile scaling and derived channels
     --out <path>  Write to a file instead of stdout
+    --smooth-freq L  stft: mean of the decibels over rows along the frequency, low (3),
+                  medium (5, the default), high (11) or max (21)
+    --smooth-time L  stft: distance between the columns, low (0.3 s), medium (0.15 s),
+                  high (0.06 s) or max (0.03 s, the default)
     --db          thr-heatmap: --png draws the decibel matrix (-40 … 10 dB) instead of
                   the linear one (0 … 0.5); the JSON always carries both
     --freq-lims A..B
@@ -110,7 +117,8 @@ OPTIONS:
                   included (the view below 100 Hz; its default limits are 20..60),
                   in the JSON as `freq_lims`
     --png <path>  thr-heatmap / stft: also write the grid as a PNG image (thr-heatmap:
-                  what the Freq × throttle tab draws by default; stft: viridis)
+                  what the Freq × throttle tab draws by default; stft: viridis on
+                  -30 … 10 dB)
     --project <p> run: take the log (slot A), session, epoch and tool parameters from
                   a project file saved by the GUI; --axis / --channel / --epoch override
 ";
@@ -135,6 +143,8 @@ struct Args {
     scaled: bool,
     out: Option<PathBuf>,
     png: Option<PathBuf>,
+    smooth_freq: Option<String>,
+    smooth_time: Option<String>,
     db: bool,
     /// `--freq-lims A..B`, Hz.
     freq_lims: Option<(f64, f64)>,
@@ -158,6 +168,12 @@ fn parse_args() -> Result<Args, String> {
             "--raw" => args.raw = true,
             "--scaled" => args.scaled = true,
             "--cli" => args.cli = true,
+            "--smooth-freq" => {
+                args.smooth_freq = Some(it.next().ok_or("--smooth-freq needs a level")?);
+            }
+            "--smooth-time" => {
+                args.smooth_time = Some(it.next().ok_or("--smooth-time needs a level")?);
+            }
             "--db" => args.db = true,
             "--freq-lims" => {
                 let v = it.next().ok_or("--freq-lims needs A..B")?;
@@ -604,6 +620,54 @@ fn step_smoothing(arg: Option<&str>, default: usize) -> Result<usize, String> {
         })
 }
 
+/// What is wrong with a level given to `--smooth-freq` or `--smooth-time`.
+fn bad_level(option: &str, level: &str) -> String {
+    format!("bad {option} {level}: low, medium, high or max")
+}
+
+/// The map of frequency against time of `run stft`: the result, and the
+/// picture of `--png`, its decibels in viridis on the fixed scale of the
+/// Freq × time tab (a cell below the scale in the lowest colour).
+/// `--smooth-freq` and `--smooth-time` win over the levels of the project.
+fn time_map(
+    ctx: &openpid_analysis::AnalysisCtx<'_>,
+    channel: ChannelId,
+    args: &Args,
+    project: openpid_analysis::StftParams,
+) -> Result<(openpid_analysis::StftOutput, Picture), String> {
+    use openpid_analysis::stft::DB_SCALE;
+    use openpid_analysis::{Analysis, FreqSmoothing, TimeSmoothing};
+    let smooth_freq = match &args.smooth_freq {
+        Some(level) => {
+            FreqSmoothing::parse(level).ok_or_else(|| bad_level("--smooth-freq", level))?
+        }
+        None => project.smooth_freq,
+    };
+    let smooth_time = match &args.smooth_time {
+        Some(level) => {
+            TimeSmoothing::parse(level).ok_or_else(|| bad_level("--smooth-time", level))?
+        }
+        None => project.smooth_time,
+    };
+    let p = openpid_analysis::StftParams {
+        channel,
+        smooth_freq,
+        smooth_time,
+        ..project
+    };
+    let out = openpid_analysis::StftAnalysis
+        .run(ctx, &p)
+        .map_err(|e| e.to_string())?;
+    // the decibels above the lower end of the scale, for a picture from 0
+    let (lo, hi) = DB_SCALE;
+    let above = openpid_core::analysis::Grid2D {
+        z: out.grid.z.iter().map(|v| (v - lo).max(1e-9)).collect(),
+        ..out.grid.clone()
+    };
+    let picture = openpid_analysis::render::grid_rgba(&above, hi - lo, 0.0);
+    Ok((out, picture))
+}
+
 fn cmd_run(args: &Args) -> Result<(), String> {
     use openpid_analysis::{Analysis, AnalysisCtx, Epoch};
     let analysis = args
@@ -747,14 +811,8 @@ fn cmd_run(args: &Args) -> Result<(), String> {
             serde_json::to_string_pretty(&throttle_json(&out, args.freq_lims)?)
         }
         "stft" => {
-            let p = openpid_analysis::StftParams {
-                channel,
-                ..base.stft
-            };
-            let out = openpid_analysis::StftAnalysis
-                .run(&ctx, &p)
-                .map_err(|e| e.to_string())?;
-            image = Some(openpid_analysis::render::grid_rgba(&out.grid, 0.0, 20.0));
+            let (out, picture) = time_map(&ctx, channel, args, base.stft)?;
+            image = Some(picture);
             serde_json::to_string_pretty(&out)
         }
         "motor-noise" => {

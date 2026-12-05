@@ -185,6 +185,7 @@ static UA: &[(&str, &str)] = &[
     ("Frames", "Кадри"),
     ("Freestyle", "Фрістайл"),
     ("Freq lims", "Межі частот"),
+    ("Freq smoothing", "Згладж. частоти"),
     ("Freq × throttle", "Частота × газ"),
     ("Freq × time", "Частота × час"),
     ("Go to Advice", "До порад"),
@@ -403,6 +404,7 @@ static UA: &[(&str, &str)] = &[
     ("Throttle", "Газ"),
     ("Throttle boost", "Throttle boost"),
     ("Throttle curve", "Крива газу"),
+    ("Time smoothing", "Згладж. часу"),
     ("To start", "На початок"),
     ("Touch mode", "Сенсорний режим"),
     ("Tour", "Тур"),
@@ -435,6 +437,10 @@ static UA: &[(&str, &str)] = &[
     ("Z max", "Z макс."),
     ("Z min", "Z мін."),
     ("Zoom to the flown range", "Лише діапазон польоту"),
+    (
+        "a cell is the power of the signal per Hz in decibels, averaged along the frequency; it is not the amplitude of a tone",
+        "комірка — це потужність сигналу на Гц у децибелах, усереднена вздовж частоти; це не амплітуда тону",
+    ),
     (
         "a coloured line per motor and harmonic instead of one line at the mean of the motors",
         "кольорова лінія на кожен мотор і гармоніку замість однієї лінії за середнім моторів",
@@ -598,6 +604,10 @@ static UA: &[(&str, &str)] = &[
         "наведіть на карту, щоб побачити значення",
     ),
     (
+        "how close the columns are: each is the spectrum of 0.3 s of the log, 0.3 s apart (low), 0.15 (medium), 0.06 (high) or 0.03 s (max); nothing is averaged along the time",
+        "наскільки щільно стоять стовпці: кожен — спектр 0.3 с логу, через 0.3 с (низька), 0.15 (середня), 0.06 (висока) або 0.03 с (максимальна); уздовж часу нічого не усереднюється",
+    ),
+    (
         "how far a cell is spread over its neighbours along the throttle and the frequency: higher reads calmer and lowers the peaks",
         "наскільки комірка розмивається на сусідні вздовж газу й частоти: вище дає спокійнішу карту й нижчі піки",
     ),
@@ -624,6 +634,10 @@ static UA: &[(&str, &str)] = &[
     (
         "how many harmonics per motor; 0 = as many as the RPM filter removes",
         "скільки гармонік на мотор; 0 = стільки, скільки знімає RPM-фільтр",
+    ),
+    (
+        "how many rows a cell is averaged over along the frequency: low 3, medium 5, high 11, max 21; higher reads calmer and lowers and widens the lines",
+        "за скількома рядками усереднюється комірка вздовж частоти: низька — 3, середня — 5, висока — 11, максимальна — 21; вище дає спокійнішу карту, нижчі й ширші лінії",
     ),
     (
         "how much D is raised in one proposal; small steps keep the motors cool",
@@ -665,14 +679,9 @@ static UA: &[(&str, &str)] = &[
         "довжина кожного шматка логу, на якому рахується відгук; довші вікна бачать повільне встановлення, коротші дають більше вікон",
     ),
     (
-        "length of each spectrum along the log: longer gives finer frequency steps and coarser time steps",
-        "довжина кожного спектра вздовж логу: довший дає дрібніший крок частоти й грубший крок часу",
-    ),
-    (
         "length of each spectrum segment: longer gives finer frequency steps and fewer averages",
         "довжина сегмента спектра: довший дає дрібніший крок частоти і менше усереднень",
     ),
-    ("linear", "лінійна"),
     ("loading", "завантаження"),
     ("log ok", "лог ок"),
     ("log shorter than 20 s", "лог коротший за 20 с"),
@@ -791,6 +800,7 @@ static UA: &[(&str, &str)] = &[
         "позиція у % (100 = коефіцієнти як у польоті)",
     ),
     ("power density", "щільність потужності"),
+    ("power density (dB)", "густина потужності (дБ)"),
     (
         "power in decibels (10·log10) instead of unit²/Hz",
         "потужність у децибелах (10·log10) замість одиниця²/Гц",
@@ -1076,13 +1086,10 @@ static UA: &[(&str, &str)] = &[
         "the unit of the gyro and setpoint traces in the log viewer",
         "одиниця кривих гіроскопа та уставки в перегляді логу",
     ),
+    ("the value drawn black", "значення, що малюється чорним"),
     (
-        "the value drawn black; auto: the background noise of the maps",
-        "значення, що малюється чорним; авто: фоновий шум карт",
-    ),
-    (
-        "the value drawn brightest; auto: the strongest lines of the maps",
-        "значення, що малюється найяскравішим; авто: найсильніші лінії карт",
+        "the value drawn brightest; at least 1 dB above Z min",
+        "значення, що малюється найяскравішим; щонайменше на 1 дБ вище за Z мін.",
     ),
     (
         "the value drawn in the brightest colour",
@@ -1105,10 +1112,6 @@ static UA: &[(&str, &str)] = &[
     ("time (ms)", "час (мс)"),
     ("time (s)", "час (с)"),
     ("timeline", "таймлайн"),
-    (
-        "top of the frequency axis, at most half the logging rate",
-        "верх осі частот, не більше половини частоти запису",
-    ),
     (
         "top of the frequency axis; auto: half the logging rate, as far as the map goes",
         "верх осі частот; авто: половина частоти запису, доки сягає карта",
@@ -1148,6 +1151,10 @@ static UA: &[(&str, &str)] = &[
         "що прочитано з файлу: семпли, кадри і те, що прочитати не вдалося",
     ),
     ("what-if", "що-якщо"),
+    (
+        "where the colours end, in decibels: the fixed scale, on which every log reads alike; automatic, from the background noise to the strongest lines of the maps, for a quiet log; or two ends typed in",
+        "де закінчуються кольори, у децибелах: фіксована шкала, на якій усі логи читаються однаково; автоматична, від фонового шуму до найсильніших ліній карт, для тихого логу; або два краї, задані вручну",
+    ),
     (
         "where the colours end: the fixed scale, on which every log and every map reads alike; automatic, the 99th percentile of the log's maps above 20 Hz, for a quiet log; or a maximum typed in",
         "де закінчуються кольори: фіксована шкала, на якій усі логи й усі карти читаються однаково; автоматична, 99-й перцентиль карт логу вище 20 Гц, для тихого логу; або стеля, задана вручну",
