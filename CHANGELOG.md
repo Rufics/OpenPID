@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/Rufics/OpenPID/compare/v0.1.2...v0.1.3) - 2026-12-05
+
+### Added
+
+- *(analysis)* an analysis window without the first and last second ([#200](https://github.com/Rufics/OpenPID/pull/200))
+- *(filters)* the filter curves at the craft's loop rate, and its delays printed ([#197](https://github.com/Rufics/OpenPID/pull/197))
+- *(time)* the map of frequency against time as the reference tool computes it ([#196](https://github.com/Rufics/OpenPID/pull/196))
+- *(analysis)* the freq × throttle map as the web edition of the reference tool computes it ([#195](https://github.com/Rufics/OpenPID/pull/195))
+- *(analysis)* the step response computed as the reference tool does (D-002, option A) ([#210](https://github.com/Rufics/OpenPID/pull/210))
+- *(spectrum)* the reference tool's curve by default, the power density on request ([#187](https://github.com/Rufics/OpenPID/pull/187))
+- *(app)* interface rework — ten tabs in the panel layout, canonical session model ([#160](https://github.com/Rufics/OpenPID/pull/160))
+- *(app)* line smoothing and a period measure in the Log viewer ([#199](https://github.com/Rufics/OpenPID/pull/199))
+- *(analysis)* the log check warns when time stamps run off the header's rate ([#203](https://github.com/Rufics/OpenPID/pull/203))
+- *(app)* the Log viewer shows motor speeds in revolutions per second ([#198](https://github.com/Rufics/OpenPID/pull/198))
+
+### Fixed
+
+- *(blackbox)* rcCommand of Betaflight after 2026.6 in the same units ([#185](https://github.com/Rufics/OpenPID/pull/185))
+- *(app)* text can be copied from the desktop program and its link opens ([#192](https://github.com/Rufics/OpenPID/pull/192))
+- *(app)* the desktop program opens no terminal on Windows ([#190](https://github.com/Rufics/OpenPID/pull/190))
+- *(app)* the tabs keep their place in the top bar whatever the number of logs ([#163](https://github.com/Rufics/OpenPID/pull/163))
+
+### Other
+
+- *(blackbox)* Blackbox Explorer as the decoder's regression reference ([#138](https://github.com/Rufics/OpenPID/pull/138))
+- *(core)* a firmware profile is bound to a log once ([#161](https://github.com/Rufics/OpenPID/pull/161))
+- *(fuzz)* fold the cargo-fuzz decision into ADR-0013 and retire the own mutation harness ([#135](https://github.com/Rufics/OpenPID/pull/135))
+- *(fuzz)* move decoder fuzzing to cargo-fuzz in a separate fuzz/ package (ADR-0015) ([#132](https://github.com/Rufics/OpenPID/pull/132))
+
 ## [0.1.2](https://github.com/Rufics/OpenPID/compare/v0.1.1...v0.1.2) - 2026-11-06
 
 ### Added
