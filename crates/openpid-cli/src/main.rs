@@ -16,6 +16,7 @@ USAGE:
     openpid decode <file> [--session N] [--out <path>] [--scaled]
     openpid run <analysis> [<file>] [--project <p.openpid.json>] [--session N] [--epoch A..B]
                 [--axis roll|pitch|yaw] [--channel KEY] [--out <path>] [--png <path>]
+                [--method division|wiener|curve|density] [--smoothing LEVEL]
     openpid sliders <file> [--session N] [--set KEY=VALUE,...] [--json]
     openpid diff <fileA> <fileB> [--session N] [--session-b M] [--json] [--cli]
     openpid gen [<spec.json>] [--out synthetic.csv] | gen --example
@@ -28,8 +29,14 @@ COMMANDS:
              --scaled writes the canonical channels in physical units instead.
 
     run      Run an analysis and print its result as JSON. Analyses:
-             step            step response (needs --axis, default roll)
-             psd             Welch power spectral density of --channel
+             step            step response (needs --axis, default roll): the mean curve,
+                             its `metrics` with the `verdicts` on them, and its
+                             `performance`: rise time (10 % to 90 % of 1), bandwidth,
+                             sensitivity peak and its frequency, phase margin and
+                             crossover frequency (null where the curve gives none)
+             psd             spectrum of --channel: the smoothed curve of the whole log
+                             (--method curve, the default) or Welch's power spectral
+                             density (--method density)
              thr-heatmap     frequency x throttle map of --channel: 100 throttle columns,
                              rows to half the log rate, the linear and the decibel
                              matrix with the mean and the peak printed on each, from
@@ -78,14 +85,24 @@ OPTIONS:
                   take-off and landing (throttle / motor rpm), `active` takes
                   the most active 20 s (stick input)
     --axis AXIS   roll, pitch or yaw
+    --method M    step: `division` (the default) is the gyro's spectrum divided by
+                  the setpoint's in windows of 2 s, as the reference tool computes it;
+                  `wiener` is OpenPID's former estimate with a cut-off
+                  psd: `curve` (the default) is one transform of the whole analysis
+                  window, zero-padded to a power of two, with its decibels smoothed,
+                  as the reference tool's web edition draws it; `density` is Welch's
+                  averaged power density
+    --smoothing L step, division: off (default), low, medium or high, of the gyro
+                  psd, curve: a moving average of the decibels over low (51 points),
+                  medium (151, the default), high (301) or max (601)
+                  thr-heatmap: smoothing of the map, low, low-med, medium (default),
+                  med-high or high (or 1 to 5)
     --json        Machine-readable output
     --session-b M diff: session index in the second file (default: --session)
     --cli         diff / run recommend: the firmware's commands instead of the table / JSON
     --example     gen: print the default spec instead of generating
     --raw         Skip firmware-profile scaling and derived channels
     --out <path>  Write to a file instead of stdout
-    --smoothing L thr-heatmap: smoothing of the map, low, low-med, medium (default),
-                  med-high or high (or 1 to 5)
     --db          thr-heatmap: --png draws the decibel matrix (-40 … 10 dB) instead of
                   the linear one (0 … 0.5); the JSON always carries both
     --freq-lims A..B
@@ -108,6 +125,8 @@ struct Args {
     epoch_mode: Option<String>,
     set: Vec<(String, f64)>,
     axis: Option<String>,
+    method: Option<String>,
+    smoothing: Option<String>,
     channel: Option<String>,
     session: Option<usize>,
     json: bool,
@@ -116,7 +135,6 @@ struct Args {
     scaled: bool,
     out: Option<PathBuf>,
     png: Option<PathBuf>,
-    smoothing: Option<String>,
     db: bool,
     /// `--freq-lims A..B`, Hz.
     freq_lims: Option<(f64, f64)>,
@@ -141,9 +159,6 @@ fn parse_args() -> Result<Args, String> {
             "--scaled" => args.scaled = true,
             "--cli" => args.cli = true,
             "--db" => args.db = true,
-            "--smoothing" => {
-                args.smoothing = Some(it.next().ok_or("--smoothing needs a level")?);
-            }
             "--freq-lims" => {
                 let v = it.next().ok_or("--freq-lims needs A..B")?;
                 args.freq_lims = Some(parse_freq_lims(&v)?);
@@ -181,6 +196,10 @@ fn parse_args() -> Result<Args, String> {
                 args.epoch = Some((a, b));
             }
             "--axis" => args.axis = Some(it.next().ok_or("--axis needs a value")?),
+            "--method" => args.method = Some(it.next().ok_or("--method needs a value")?),
+            "--smoothing" => {
+                args.smoothing = Some(it.next().ok_or("--smoothing needs a level")?);
+            }
             "--set" => {
                 let v = it.next().ok_or("--set needs KEY=VALUE[,KEY=VALUE]")?;
                 for pair in v.split(',').filter(|p| !p.trim().is_empty()) {
@@ -556,6 +575,35 @@ fn throttle_json(
     Ok(v)
 }
 
+/// The method of `run step`: `--method`, or the project's.
+fn step_method(
+    arg: Option<&str>,
+    default: openpid_analysis::StepMethod,
+) -> Result<openpid_analysis::StepMethod, String> {
+    match arg {
+        None => Ok(default),
+        Some("division") => Ok(openpid_analysis::StepMethod::Division),
+        Some("wiener") => Ok(openpid_analysis::StepMethod::Wiener),
+        Some(other) => Err(format!("unknown method {other}: division or wiener")),
+    }
+}
+
+/// The smoothing level of `run step`: `--smoothing` by its name, or the
+/// project's.
+fn step_smoothing(arg: Option<&str>, default: usize) -> Result<usize, String> {
+    let levels = openpid_analysis::step_windows::SMOOTHING;
+    let Some(name) = arg else {
+        return Ok(default);
+    };
+    levels
+        .iter()
+        .position(|(level, _)| *level == name)
+        .ok_or_else(|| {
+            let names: Vec<&str> = levels.iter().map(|(level, _)| *level).collect();
+            format!("unknown smoothing level {name}: {}", names.join(", "))
+        })
+}
+
 fn cmd_run(args: &Args) -> Result<(), String> {
     use openpid_analysis::{Analysis, AnalysisCtx, Epoch};
     let analysis = args
@@ -642,7 +690,14 @@ fn cmd_run(args: &Args) -> Result<(), String> {
     let mut image: Option<Picture> = None;
     let json = match analysis {
         "step" => {
-            let p = openpid_analysis::StepParams { axis, ..base.step };
+            let method = step_method(args.method.as_deref(), base.step.method)?;
+            let smoothing = step_smoothing(args.smoothing.as_deref(), base.step.smoothing)?;
+            let p = openpid_analysis::StepParams {
+                axis,
+                method,
+                smoothing,
+                ..base.step
+            };
             let out = openpid_analysis::StepAnalysis
                 .run(&ctx, &p)
                 .map_err(|e| e.to_string())?;
@@ -654,8 +709,30 @@ fn cmd_run(args: &Args) -> Result<(), String> {
             serde_json::to_string_pretty(&v)
         }
         "psd" => {
+            let method = match args.method.as_deref() {
+                None => base.psd.method,
+                Some("curve") => openpid_analysis::PsdMethod::Curve,
+                Some("density") => openpid_analysis::PsdMethod::Density,
+                Some(other) => {
+                    return Err(format!("unknown method {other}: curve or density"));
+                }
+            };
+            let smoothing = match args.smoothing.as_deref() {
+                None => base.psd.smoothing,
+                Some(name) => openpid_analysis::CURVE_LEVELS
+                    .iter()
+                    .position(|level| level.eq_ignore_ascii_case(name))
+                    .ok_or_else(|| {
+                        format!(
+                            "unknown smoothing level {name}: {}",
+                            openpid_analysis::CURVE_LEVELS.join(", ")
+                        )
+                    })?,
+            };
             let p = openpid_analysis::PsdParams {
                 channel,
+                method,
+                smoothing,
                 ..base.psd
             };
             serde_json::to_string_pretty(
