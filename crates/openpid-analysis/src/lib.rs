@@ -43,4 +43,7 @@ pub use step::{StepAnalysis, StepMethod, StepMetrics, StepOutput, StepParams, St
 pub use step_performance::StepPerformance;
 pub use stft::{StftAnalysis, StftOutput, StftParams};
 pub use targets::{StepTargets, TargetPreset, Verdict, VerdictLevel, verdicts};
-pub use throttle::{RpmOverlay, ThrottleHeatmap, ThrottleHeatmapOutput, ThrottleHeatmapParams};
+pub use throttle::{
+    RpmOverlay, Smoothing as ThrottleSmoothing, ThrottleHeatmap, ThrottleHeatmapOutput,
+    ThrottleHeatmapParams,
+};
