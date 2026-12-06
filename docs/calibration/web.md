@@ -362,3 +362,76 @@ of the script of W3: twelve probe logs of rounds 4 and 16 to 18 (`bf27516`;
 - The flight statistics window's table, its other smoothing levels and bin
   counts; the filter simulator's chirp.
 - The main window and the PID simulator.
+
+## Round W5 (2026-12-06): what W4 left open, by script
+
+One run of the script of W3 on seven logs of rounds 17 to 19 (1, 2, 4 and
+8 kHz): 165 states, 13 min. The header read "version 1.6" by then; what W4
+measured on `t1-plants-2k` (the step response's twelve numbers) reads the
+same to the last digit.
+
+### Settled
+
+- **Flight statistics, the distributions**: 600 plots of two logs (every
+  line, "Smooth" 0, 1, 2, 3 and 5, 50, 100 and 200 bins, ±1000 and
+  ±500 deg/s) to 2·10⁻¹⁴. A sample of the stretch falls into bin
+  `floor((v − lo) / w)`, `w = (hi − lo) / bins`; a value equal to `hi`
+  into the last bin; values beyond the range into none, though they stay
+  in the count the per cent is taken of. "Smooth" k is k passes of the
+  weights ¼, ½, ¼ with the end bins repeated beyond the ends. Stick =
+  `rcCommand / 5`, throttle = `(rcCommand[3] − 1000) / 10`, motors = the
+  logged number over 20, battery = `(cell − 3.3) / 0.9` with the cell
+  voltage = the battery's over the cell count; setpoint, gyro, PID error,
+  the PID terms and their sum as logged. The ranges: ±"Max deg/s" for the
+  rates, ±100 for the sticks, 0 … 100, ±500 for the PID sum (±400 on yaw),
+  3 … 4.3 V; for a PID term a whole number the page picks from the data.
+- **Flight statistics, the table**: mean, median, standard deviation (over
+  n), mean of |x|, the 5th, 25th, 75th and 95th percentiles (on the line
+  between two samples), minimum and maximum of the same stretch: all 660
+  numbers compared, to the digits printed. Its last column reads, for the
+  PID error, the share of the time at or beyond 50 deg/s.
+- **The filter simulator's chirp**: `sin(π·F·t²)`, one second at the loop
+  rate, `F` the top of the frequency axis, drawn against `F·t`; the
+  filtered trace is the chirp through the low-pass chain, and through the
+  notches with every RPM notch once per motor (to 3·10⁻¹⁴). The noise
+  levels add noise to the chirp before the filters.
+- **"Filt. Delay"** of the spectrum window is two numbers an axis: the
+  filtered gyro behind the unfiltered one and the D term behind the change
+  of the filtered gyro. A shift of 5 samples reads 2.5 ms and the D term's
+  4 samples 2.0 ms. A first-order low-pass at 100 Hz reads 1.125 ms, which
+  is its phase delay near 100 Hz (1.12 ms) and neither the peak of the
+  cross-correlation (0.25 ms) nor the delay at low frequencies (1.59 ms):
+  one log does not say which rule that is.
+- **"SP-Gyro Delay"** by the rule of W4 (cross-correlation, means removed,
+  on the line between samples at 8 kHz): all six numbers at 1 and 2 kHz;
+  at 4 kHz two of three and at 8 kHz one of three, the others 0.125 ms
+  off. A cap on the length, the bias of the estimate and the grid of the
+  resampling were tried and do not explain it.
+
+### "Bandwidth" and "Sensitivity": what is known
+
+- The list of metrics: SR Peak, SR Latency, SP-Gyro Delay, Rise Time,
+  Bandwidth, Sensitivity Peak, Sensitivity Freq; four presets of two.
+- The sensitivity frequency lies on a grid of 0.977 Hz at every log rate
+  (1024 points at 1 kHz … 8192 at 8 kHz).
+- Both follow the mean curve: they change with the window length and the
+  smoothing, a little with "SS Start" and "Min", and not at all with
+  "Y-Correction".
+- OpenPID's numbers (D-004: the differences of the mean curve over its
+  last value, transformed on that grid) are within 2.1 % on bandwidth and
+  0.14 dB on the peak in the twelve default cases; the peak's frequency is
+  the same grid point in five of twelve, one or two points higher in six
+  and one lower in one. No
+  variant tried (the gain taken from the steady state, a taper, a shift in
+  time, the transform of the error) gives the page's numbers exactly.
+
+### Saved, not compared
+
+- The PID simulator: its step response and four printed numbers at the
+  defaults, six craft, four inputs and fourteen single changes. It is a
+  model of a craft and a controller, not a reading of a log.
+- The main window at its four smoothing levels (W2 found the rule).
+- The factor of "D term raw", the motor noise column's level and
+  "D term (unfilt)" were not asked again: the logs at hand have said what
+  they can.
+
