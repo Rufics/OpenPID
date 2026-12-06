@@ -427,11 +427,67 @@ same to the last digit.
 
 ### Saved, not compared
 
-- The PID simulator: its step response and four printed numbers at the
-  defaults, six craft, four inputs and fourteen single changes. It is a
-  model of a craft and a controller, not a reading of a log.
 - The main window at its four smoothing levels (W2 found the rule).
 - The factor of "D term raw", the motor noise column's level and
   "D term (unfilt)" were not asked again: the logs at hand have said what
   they can.
 
+### Found in the saved run afterwards (2026-12-06): the PID simulator
+
+The simulator is a model of a craft and a controller, not a reading of a
+log. Its "Step Response" plot (500 points, one per millisecond from
+0.25 ms) and the four numbers printed beside it were saved at the
+defaults, the six craft and fourteen single changes. One loop, written
+from those curves alone, gives all twenty to 10⁻¹¹.
+
+The loop runs in steps of 0.25 ms on a setpoint that is 1 from the first
+step. In each step, in this order:
+
+1. The gyro reading is the rate left by the previous step, passed through
+   the gyro low-pass.
+2. Error = setpoint − gyro. With M for "Master":
+   P term = 0.032029 · P · M · error.
+3. I term += 0.244381 · I · M · error · relax · dt. With "I-term relax"
+   off, relax = 1. With it on, the setpoint passes a low-pass at the relax
+   frequency, and relax = max(0, 1 − |setpoint − low-passed| / 0.4): the
+   threshold of 40 deg/s for a step of 100 deg/s. Relax applies only while
+   the I term grows; when the error has the sign opposite to the I term,
+   relax = 1.
+4. D term = −0.000529 · D · M · (the change of the gyro reading over dt,
+   passed through the D-term low-pass).
+5. F term = 0.00013754 · F · M · (the change of the setpoint over dt): one
+   impulse, in the first step. "RC smoothing" does not touch this plot.
+6. The sum of the four enters a delay of "Dead time" / dt steps. "PID sum
+   limit" does not act here: 500 and 200 give the same curve, though for
+   a step of 100 deg/s the feed-forward impulse alone would be far above
+   either.
+7. The delayed sum passes the motor low-pass, whose time constant is
+   "Motor response".
+8. Rate += dt · ("Rotational authority" / 1000 · motor − "Drag" · rate).
+
+Every low-pass is one first-order stage, y += k · (x − y), with
+k = dt / (RC + dt) and RC = 1 / (2π · cutoff) (for the motor RC is the
+time constant itself). The plot shows the gyro reading of step 1, 5, 9, …
+at the time of the end of that step.
+
+The six craft are three numbers each (authority, motor response, drag):
+3" 90000, 9, 2; 5" 114500, 13, 0.83; 7" 55000, 18, 0.7; 10" 35000, 24,
+0.6; 8" X8 30000, 26, 0.6; 11" X8 25000, 32, 0.5; dead time 2.5 ms in
+all.
+
+The four printed numbers are read from the plotted points (all eighty
+agree):
+
+- Peak: the largest point, to two decimals.
+- Latency: the time of the first point at or above 0.5, whole
+  milliseconds (the quarter dropped).
+- Rise: the time of the first point at or above 0.9 minus that of the
+  first at or above 0.1.
+- Settling: the time of the last point farther than 0.05 from 1, whole
+  milliseconds.
+
+The four inputs, "Level" and "Gust" leave this plot as it is; they drive
+the running simulation, which the script did not start.
+
+OpenPID has no loop simulator; nothing to change. Should one be wanted,
+this is its specification.
