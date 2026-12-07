@@ -506,3 +506,91 @@ the running simulation, which the script did not start.
 
 OpenPID has no loop simulator; nothing to change. Should one be wanted,
 this is its specification.
+
+## Round W6 (2026-12-07): probes for what W5 left open
+
+One run of the script of W3 on the twelve logs of round 20 of the probe
+tool (edition 1.6): 96 states, 8 min.
+
+| Logs | What they hold |
+|---|---|
+| `u1-delays-2k`, `u2-delays-8k`, `u3-delays-4k`, `u4-delays-1k` | the gyro of every axis is its setpoint a whole number of samples later (2.125 to 40 ms), nothing else |
+| `v1-fdelay-2k`, `v2-fdelay-2k`, `v3-fdelay-8k` | white noise on the unfiltered gyro; the filtered gyro is it through a first-order low-pass (25, 50, 200, 400 Hz; 100 and 300 Hz at 8 kHz) or 1, 2, 3 samples later; the D term is −20 times the change of the filtered gyro, 0 to 7 samples later |
+| `x1-dfac-2k`, `x2-dfac-2k`, `x3-dfac-2k` | D terms that have nothing of the gyro's change in them, that are −10 times it plus a tone or noise, that follow it 3 samples later, that have the other sign |
+| `y1-mnoise-2k`, `y2-mnoise-2k` | the motors of `m1-mnoise-2k` under a floor of 1 and 4 deg/s RMS and tones on, near and between the motors' harmonics |
+
+### Settled
+
+- **"Sensitivity Freq" is looked for below 100 Hz.** A delay of 5 ms or
+  less has its peak at or above that, and the page reads the last grid point
+  below 100 Hz (99.61 Hz) in all 22 such numbers. OpenPID looks below
+  150 Hz (D-004); with 100 Hz the frequency of the page is found in 37 of
+  48 numbers of this round, with 150 Hz in 16.
+- **"Filt. Delay" of a filter that is not a shift** is the lag of the
+  highest cross-correlation of the two gyro channels taken at low
+  frequencies only. With the cross-spectrum weighted down to nothing
+  between about 100 and 200 Hz, the lag on a grid of 0.125 ms is the
+  page's number on all eleven axes at hand (2.375 ms for 25 Hz, 1.75 for
+  50, 1.125 for 100, 0.625 for 200, 0.375 for 400; 1.25 and 0.5 ms for 100
+  and 300 Hz at 8 kHz; the four shifts as they are). Several weightings do
+  it (a Gaussian of 104 Hz, a triangle to 170 or 180 Hz, a raised cosine
+  to 200 Hz, a sixth-order roll-off at 105 Hz): which the page has, the
+  eleven numbers do not say. The phase delay at 100 Hz, which W5 pointed
+  to, fails at 25 and 50 Hz.
+- **The second number of "Filt. Delay"** (the D term behind the change of
+  the filtered gyro) reads the delay the log was written with at 2 kHz
+  (0.5, 1.0, 1.5, 2.0 and 3.5 ms for 1, 2, 3, 4 and 7 samples) and shows
+  nothing for a delay of none. A D term unrelated to the gyro reads a
+  meaningless lag (45 ms), one of the other sign half a period of the
+  gyro's tone (5.5 ms).
+- **The floor of "Motor Noise"**: the mean density within ±20 Hz of a
+  motor's harmonic over the segments of the window of frequency against
+  time (0.3 s every 0.15 s, a Hann window that is not made up for, hence
+  4.26 dB under the true density), in dB, and the mean of those four
+  numbers over the motors. On white noise of 1, 2 and 4 deg/s RMS it
+  gives the page's fourteen numbers without a tone to 0.13 dB (−34.0,
+  −28.1 and −22.2 dB).
+
+### Measured, the rule not found
+
+- **"SP-Gyro Delay" on a pure delay** is the delay in ten of twelve
+  numbers and 0.125 ms less in two (5 ms at 2 kHz reads 4.875; 2.125 ms at
+  8 kHz reads 2.0), in the step response window and in the spectrum window
+  alike. The rule of W4 gives the true delay in all twelve, so it agrees
+  with the page in ten. Sums in single precision and a parabola through
+  the peak do not explain the two.
+- **"Bandwidth" and "Sensitivity Peak" on an ideal step.** At 2, 4 and
+  8 kHz the bandwidth reads 590 to 790 Hz, where the transform of the
+  page's own mean curve first falls by 3 dB (within 7 % in eight of nine
+  numbers, 23 % off in one). At 1 kHz it reads
+  87 Hz on all three axes, though that transform never falls by 3 dB below
+  the Nyquist frequency. The sensitivity peak of a delay of 10 ms (6.02 dB
+  at 50 Hz in theory) reads 5.99 at 4 and 8 kHz, 5.88 at 2 kHz (W5) and
+  5.48 at 1 kHz; a delay of 3 ms at 1 kHz reads −1.08 dB at the 100 Hz limit where
+  the curve's transform gives +1.26. The page's transform loses height
+  with the log rate in a way the mean curve does not show.
+- **The factor of "D term raw".** A D term that is −10 times the change of
+  the filtered gyro reads 10.0000 also with a tone of 100 added and also
+  3 samples late. With white noise of 100 RMS added it reads 21.94 (least
+  squares give 10.03, the ratio of the RMS values 14.74). With the other
+  sign it reads 1.0000. A D term that is a tone unrelated to the gyro
+  reads 0.1167 at an amplitude of 3 and 0.1176 at 30: the factor does not
+  follow the size of an unrelated D term. No ratio of spectra, of RMS
+  values or of percentiles gives these nine numbers (with 4.00 and 1.83
+  of W4 and 10 and 25 of W3).
+- **"Motor Noise" with a tone.** A tone of 20 deg/s on a harmonic, 7 Hz
+  and 19 Hz from it reads −20.95, −21.0 and −20.67 dB; twice the tone
+  −19.36. The rule of the floor gives 0.4 to 0.6 dB more for a tone inside
+  one band, and 4 to 7 dB more for a tone where two bands meet (250 Hz
+  between the motors at 230 and 270 Hz), which the page counts in one band
+  only.
+- **The D term's delay at 8 kHz**: 5 samples (0.625 ms) behind a gyro that
+  is itself 3 samples late read 1.0 ms, the sum of the two, where at 2 kHz
+  (4 samples behind a gyro 5 samples late) the page reads the D term's own
+  2.0 ms. One number.
+
+### What follows for OpenPID
+
+- Nothing changes without a decision. The one difference of rule found is
+  the range of the sensitivity peak's frequency: below 100 Hz on the page,
+  below 150 Hz in OpenPID (D-004).
