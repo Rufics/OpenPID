@@ -92,6 +92,12 @@ ROUNDS:
              known factor times the change of the gyro), \"Max start\" of the step response
              (plants that lead the stick or jump at once), a log of 10.4 s, and the stairs
              of the throttle of 63 s at 1 and 8 kHz.
+    20       The round of W6 of the web edition, run by the script in the browser: logs
+             and a manifest only. Pure delays at 1, 2, 4 and 8 kHz (\"Bandwidth\",
+             \"Sensitivity\" and \"SP-Gyro Delay\" on an ideal step), first-order low-passes
+             and shifts between the two gyro channels (the rule of \"Filt. Delay\"), D terms
+             that are only in part the change of the gyro (the factor of \"D term raw\"),
+             and the motors of round 19 under other noise and tones (\"Motor Noise\").
 ";
 
 /// Runs the tool with `args` (without the program name), printing to `out`.

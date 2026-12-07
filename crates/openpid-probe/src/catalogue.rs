@@ -3502,6 +3502,306 @@ fn round_19() -> Vec<Probe> {
     probes
 }
 
+/// Round 20 is the round of W6 of the web edition (1.6 by then): what W5
+/// left open. The seeds of its noise and sticks start here.
+const W6_SEED: u64 = 2001;
+
+/// The delays of the probes of pure delays, ms: roll, pitch and yaw of
+/// the logs at 2, 8, 4 and 1 kHz. Each is a whole number of samples of
+/// its log.
+pub const PURE_DELAYS: [(&str, f64, [f64; 3]); 4] = [
+    ("u1-delays-2k", 2000.0, [5.0, 20.0, 40.0]),
+    ("u2-delays-8k", 8000.0, [10.0, 2.125, 3.375]),
+    ("u3-delays-4k", 4000.0, [10.0, 2.25, 3.75]),
+    ("u4-delays-1k", 1000.0, [10.0, 3.0, 25.0]),
+];
+
+/// A probe of pure delays: random stick moves within 200 deg/s which the
+/// gyro of every axis repeats a known time later, with nothing else on
+/// it. The true step response is a step at the delay, so the sensitivity
+/// `|1 − T|` is `2·|sin(π·f·d)|`, 6.02 dB at `1 / (2·d)`, and `|T|` is 1
+/// at every frequency.
+fn pure_delays(id: &'static str, fs: f64, ms: [f64; 3], seed: u64) -> Probe {
+    let axis = |k: usize| {
+        moved(
+            seed + k as u64,
+            200.0,
+            (150, 700),
+            Plant::Delay { delay_ms: ms[k] },
+            0.0,
+        )
+    };
+    Probe {
+        id,
+        area: Area::StepResponse,
+        title: "Pure delays: the gyro of every axis is its setpoint a known whole number of \
+                samples later and nothing else (random stick moves within 200 deg/s): what the \
+                step response window reads for \"Bandwidth\", \"Sensitivity Peak\" and \
+                \"Sensitivity Freq\" on a response that is an ideal step, and what \"SP-Gyro \
+                Delay\" reads at this log rate; 24 s",
+        purpose: [
+            "a pure delay (u1: 5 ms, u2: 10 ms, u3: 10 ms, u4: 10 ms)",
+            "a pure delay (u1: 20 ms, u2: 2.125 ms, u3: 2.25 ms, u4: 3 ms)",
+            "a pure delay (u1: 40 ms, u2: 3.375 ms, u3: 3.75 ms, u4: 25 ms)",
+        ],
+        flight: FlightSpec {
+            roll: axis(0),
+            pitch: axis(1),
+            yaw: axis(2),
+            ..FlightSpec::quiet(fs, 24.0)
+        },
+    }
+}
+
+/// The filters between the two gyro channels of the probes of the filter
+/// delay of round 20 (roll, pitch, yaw), and how many samples later the D
+/// term of roll and pitch follows the change of the filtered gyro.
+fn filters_20() -> [(&'static str, f64, [Filtered; 3], [u32; 2]); 3] {
+    let low = |hz| Filtered::LowPass { hz };
+    let late = |samples| Filtered::Delayed { samples };
+    [
+        (
+            "v1-fdelay-2k",
+            2000.0,
+            [low(50.0), low(200.0), late(1)],
+            [0, 2],
+        ),
+        (
+            "v2-fdelay-2k",
+            2000.0,
+            [low(25.0), low(400.0), late(2)],
+            [1, 7],
+        ),
+        (
+            "v3-fdelay-8k",
+            8000.0,
+            [low(100.0), late(3), low(300.0)],
+            [0, 5],
+        ),
+    ]
+}
+
+/// A probe of the spectrum window's column "Filt. Delay" as round 19's
+/// `f1-fdelay-2k` (white noise of 50 deg/s RMS on the unfiltered gyro, a
+/// D term of −20 times the change of the filtered gyro), with other
+/// filters: W5 read 1.125 ms for a first-order low-pass at 100 Hz, which
+/// one cut-off does not explain.
+fn filter_delay_20(
+    id: &'static str,
+    fs: f64,
+    filters: [Filtered; 3],
+    d_delay: [u32; 2],
+    seed: u64,
+) -> Probe {
+    let [roll, pitch, yaw] = filters;
+    let broadband = |k: u64, filtered: Filtered| AxisSpec {
+        filtered,
+        ..AxisSpec::of(vec![Wave::Noise {
+            rms: 50.0,
+            seed: seed + k,
+        }])
+    };
+    Probe {
+        id,
+        area: Area::Spectrum,
+        title: "Broadband noise on the unfiltered gyro (white, 50 deg/s RMS) and a filtered \
+                gyro made of it by a first-order low-pass or a shift of whole samples: the \
+                rule of the spectrum window's column \"Filt. Delay\" (v1: 50 Hz, 200 Hz, 1 \
+                sample; v2: 25 Hz, 400 Hz, 2 samples; v3 at 8 kHz: 100 Hz, 3 samples, 300 Hz); \
+                the D term of roll and pitch is −20 times the change of the filtered gyro, \
+                some samples later (v1: 0 and 2; v2: 1 and 7; v3: 0 and 5); P, I and F zero; \
+                20 s",
+        purpose: [
+            "the filtered gyro of roll through its filter; the D term follows it",
+            "the filtered gyro of pitch through its filter; the D term follows it",
+            "the filtered gyro of yaw through its filter; no D term",
+        ],
+        flight: FlightSpec {
+            roll: broadband(0, roll),
+            pitch: broadband(1, pitch),
+            yaw: broadband(2, yaw),
+            pid_terms: Some(NO_TERMS),
+            carried: vec![
+                d_from_gyro(Axis::Roll, 20.0, d_delay[0]),
+                d_from_gyro(Axis::Pitch, 20.0, d_delay[1]),
+            ],
+            ..FlightSpec::quiet(fs, 20.0)
+        },
+    }
+}
+
+/// The gyro of every axis of the probes of the factor of "D term raw" of
+/// round 20: a tone of 30 deg/s at 90 Hz over white noise of 5 deg/s RMS,
+/// the same on both gyro channels.
+fn factor_gyro(seed: u64) -> AxisSpec {
+    AxisSpec::of(vec![Wave::tone(90.0, 30.0), Wave::Noise { rms: 5.0, seed }])
+}
+
+/// A probe of the factor of "D term raw" (W3: the factor is fitted to the
+/// logged D term; on a D term that has nothing to do with the gyro it read
+/// 4.00 and 1.83, by a rule not found): the D term of roll and of pitch
+/// is made of `roll` and `pitch`.
+fn d_factor(
+    id: &'static str,
+    purpose: [&'static str; 3],
+    roll: Vec<Wave>,
+    pitch: Vec<Wave>,
+    seed: u64,
+) -> Probe {
+    let term = |axis: Axis, waves: Vec<Wave>| Carried {
+        channel: Carrier::Term {
+            axis,
+            term: PidTerm::D,
+        },
+        waves,
+    };
+    Probe {
+        id,
+        area: Area::Time,
+        title: "D terms that are only in part, or not at all, the change of the filtered gyro: \
+                how the window of frequency against time fits the factor of \"D term raw\" to \
+                the logged D term; the gyro of every axis a tone of 30 deg/s at 90 Hz over \
+                white noise of 5 deg/s RMS, the same on both channels; P, I and F zero; 2 kHz, \
+                20 s",
+        purpose,
+        flight: FlightSpec {
+            roll: factor_gyro(seed),
+            pitch: factor_gyro(seed + 1),
+            yaw: factor_gyro(seed + 2),
+            pid_terms: Some(NO_TERMS),
+            carried: vec![term(Axis::Roll, roll), term(Axis::Pitch, pitch)],
+            ..FlightSpec::quiet(2000.0, 20.0)
+        },
+    }
+}
+
+/// A probe of the level of the column "Motor Noise" as round 19's
+/// `m1-mnoise-2k` (the same four motors), with a gyro of other noise and
+/// tones.
+fn motor_noise_20(id: &'static str, purpose: [&'static str; 3], axes: [Vec<Wave>; 3]) -> Probe {
+    let [roll, pitch, yaw] = axes;
+    Probe {
+        id,
+        area: Area::Spectrum,
+        title: "The four motors of m1-mnoise-2k of round 19 (150, 190, 230 and 270 Hz, logged \
+                as eRPM) under a gyro of other noise and tones: how the level of the spectrum \
+                window's column \"Motor Noise\" follows the noise floor, the size of a tone \
+                and its distance from a harmonic; 2 kHz, 20 s",
+        purpose,
+        flight: FlightSpec {
+            roll: AxisSpec::of(roll),
+            pitch: AxisSpec::of(pitch),
+            yaw: AxisSpec::of(yaw),
+            motor_levels: Some(MOTOR_OUTPUTS),
+            motor_rpm: Some(MOTOR_HZ.map(|hz| 60.0 * hz)),
+            ..FlightSpec::quiet(2000.0, 20.0)
+        },
+    }
+}
+
+/// Round 20, the round of W6 of the web edition, run by the script in the
+/// browser: logs and a manifest, no capture plan. What W5 left open:
+///
+/// - "Bandwidth" and "Sensitivity" of the step response, and "SP-Gyro
+///   Delay" at 4 and 8 kHz: pure delays at four log rates
+///   ([`pure_delays`]);
+/// - the rule of "Filt. Delay" for a filter that is not a shift
+///   ([`filter_delay_20`]);
+/// - the factor of "D term raw" ([`d_factor`]);
+/// - the level of the column "Motor Noise" ([`motor_noise_20`]).
+///
+/// The logs are in the order of their names.
+fn round_20() -> Vec<Probe> {
+    let seed = W6_SEED;
+    let noise = |rms: f64, k: u64| Wave::Noise {
+        rms,
+        seed: seed + 300 + k,
+    };
+    let from_gyro = |gain: f64, delay: u32| Wave::GyroChange { gain, delay };
+    let mut probes: Vec<Probe> = PURE_DELAYS
+        .into_iter()
+        .zip([0, 10, 20, 30])
+        .map(|((id, fs, ms), k)| pure_delays(id, fs, ms, seed + k))
+        .collect();
+    probes.extend(
+        filters_20()
+            .into_iter()
+            .zip([100, 110, 120])
+            .map(|((id, fs, filters, d), k)| filter_delay_20(id, fs, filters, d, seed + k)),
+    );
+    probes.extend([
+        d_factor(
+            "x1-dfac-2k",
+            [
+                "the D term a tone of 3 at 180 Hz over white noise of 0.5 RMS: nothing of the \
+                 gyro in it",
+                "the D term a tone of 30 at 180 Hz over white noise of 0.5 RMS: the same ten \
+                 times larger",
+                "no D term",
+            ],
+            vec![Wave::tone(180.0, 3.0), noise(0.5, 0)],
+            vec![Wave::tone(180.0, 30.0), noise(0.5, 1)],
+            seed + 200,
+        ),
+        d_factor(
+            "x2-dfac-2k",
+            [
+                "the D term −10·(g[n] − g[n − 1]) and a tone of 100 at 180 Hz",
+                "the D term −10·(g[n − 3] − g[n − 4]): the change of the gyro 3 samples later",
+                "no D term",
+            ],
+            vec![from_gyro(10.0, 0), Wave::tone(180.0, 100.0)],
+            vec![from_gyro(10.0, 3)],
+            seed + 210,
+        ),
+        d_factor(
+            "x3-dfac-2k",
+            [
+                "the D term −10·(g[n] − g[n − 1]) and white noise of 100 RMS",
+                "the D term +10·(g[n] − g[n − 1]): the sign a D term never has",
+                "no D term",
+            ],
+            vec![from_gyro(10.0, 0), noise(100.0, 2)],
+            vec![from_gyro(-10.0, 0)],
+            seed + 220,
+        ),
+        motor_noise_20(
+            "y1-mnoise-2k",
+            [
+                "white noise of 4 deg/s RMS alone: a floor four times that of m1-mnoise-2k in \
+                 power",
+                "white noise of 2 deg/s RMS and a tone of 20 deg/s at 230 Hz, on the \
+                 fundamental of motor 3",
+                "white noise of 2 deg/s RMS and a tone of 40 deg/s at 237 Hz: the tone of roll \
+                 of m1-mnoise-2k, twice as large",
+            ],
+            [
+                vec![noise(4.0, 10)],
+                vec![Wave::tone(230.0, 20.0), noise(2.0, 11)],
+                vec![Wave::tone(237.0, 40.0), noise(2.0, 12)],
+            ],
+        ),
+        motor_noise_20(
+            "y2-mnoise-2k",
+            [
+                "white noise of 1 deg/s RMS alone: a floor a quarter of that of m1-mnoise-2k \
+                 in power",
+                "white noise of 2 deg/s RMS and a tone of 20 deg/s at 249 Hz, 19 Hz above the \
+                 fundamental of motor 3: inside ±20 Hz",
+                "white noise of 2 deg/s RMS and a tone of 20 deg/s at 251 Hz, 21 Hz above it \
+                 and 19 Hz below that of motor 4",
+            ],
+            [
+                vec![noise(1.0, 20)],
+                vec![Wave::tone(249.0, 20.0), noise(2.0, 21)],
+                vec![Wave::tone(251.0, 20.0), noise(2.0, 22)],
+            ],
+        ),
+    ]);
+    probes.sort_by_key(|p| p.id);
+    probes
+}
+
 /// The probes of `round`, or `None` for a round that does not exist.
 pub fn round(round: u32) -> Option<Vec<Probe>> {
     match round {
@@ -3524,13 +3824,14 @@ pub fn round(round: u32) -> Option<Vec<Probe>> {
         17 => Some(round_17()),
         18 => Some(round_18()),
         19 => Some(round_19()),
+        20 => Some(round_20()),
         _ => None,
     }
 }
 
 /// The rounds that exist.
 pub const ROUNDS: &[u32] = &[
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
 ];
 
 #[cfg(test)]
@@ -5677,6 +5978,103 @@ mod tests {
             ] {
                 assert!(!text.contains(new), "{}: {new}", probe.id);
             }
+        }
+    }
+
+    #[test]
+    fn round_20_is_twelve_logs_whose_gyro_and_d_term_are_what_they_say() {
+        let probes = round(20).unwrap();
+        let shape: Vec<(&str, Area, f64, f64)> = probes
+            .iter()
+            .map(|p| (p.id, p.area, p.flight.fs, p.flight.duration_s))
+            .collect();
+        assert_eq!(
+            shape,
+            [
+                ("u1-delays-2k", Area::StepResponse, 2000.0, 24.0),
+                ("u2-delays-8k", Area::StepResponse, 8000.0, 24.0),
+                ("u3-delays-4k", Area::StepResponse, 4000.0, 24.0),
+                ("u4-delays-1k", Area::StepResponse, 1000.0, 24.0),
+                ("v1-fdelay-2k", Area::Spectrum, 2000.0, 20.0),
+                ("v2-fdelay-2k", Area::Spectrum, 2000.0, 20.0),
+                ("v3-fdelay-8k", Area::Spectrum, 8000.0, 20.0),
+                ("x1-dfac-2k", Area::Time, 2000.0, 20.0),
+                ("x2-dfac-2k", Area::Time, 2000.0, 20.0),
+                ("x3-dfac-2k", Area::Time, 2000.0, 20.0),
+                ("y1-mnoise-2k", Area::Spectrum, 2000.0, 20.0),
+                ("y2-mnoise-2k", Area::Spectrum, 2000.0, 20.0),
+            ][..]
+        );
+        assert!(probes.iter().all(|p| p.id.len() <= 12));
+        // no name of an earlier round
+        let earlier: Vec<&str> = ROUNDS
+            .iter()
+            .filter(|r| **r < 20)
+            .flat_map(|r| round(*r).unwrap())
+            .map(|p| p.id)
+            .collect();
+        assert!(probes.iter().all(|p| !earlier.contains(&p.id)));
+        let of = |id: &str| probes.iter().find(|p| p.id == id).unwrap().clone();
+        // a pure delay is a whole number of samples, and the gyro of the
+        // log is the setpoint that many samples later, exactly
+        for (id, fs, ms) in PURE_DELAYS {
+            let (_, session) = log_of(&of(id));
+            for (axis, ms) in Axis::ALL.into_iter().zip(ms) {
+                let samples = ms * fs / 1000.0;
+                assert_eq!(samples.fract(), 0.0, "{id}");
+                let lag = samples as usize;
+                let series = |id: ChannelId| session.channel(&id).unwrap().data.values().to_vec();
+                let setpoint = series(ChannelId::Setpoint { axis });
+                let gyro = series(ChannelId::Gyro {
+                    axis,
+                    stage: GyroStage::Filtered,
+                });
+                assert!(setpoint.iter().any(|v| v.abs() > 100.0), "{id}");
+                assert_eq!(gyro[lag..], setpoint[..setpoint.len() - lag], "{id}");
+            }
+        }
+        // the D terms of the probes of the factor: the change of the gyro
+        // some samples later, of either sign, and what is added to it
+        let d_of = |id: &str, axis: Axis| {
+            let (_, session) = log_of(&of(id));
+            let gyro = session
+                .channel(&ChannelId::Gyro {
+                    axis,
+                    stage: GyroStage::Filtered,
+                })
+                .unwrap()
+                .data
+                .values()
+                .to_vec();
+            (
+                minus_change(&gyro),
+                term_of(&session, axis, PidTerm::D).unwrap(),
+            )
+        };
+        let (change, d) = d_of("x2-dfac-2k", Axis::Pitch);
+        assert!(d[4..].iter().zip(&change[1..]).all(|(d, c)| *d == 10.0 * c));
+        let (change, d) = d_of("x3-dfac-2k", Axis::Pitch);
+        assert!(
+            d[1..]
+                .iter()
+                .zip(&change[1..])
+                .all(|(d, c)| *d == -10.0 * c)
+        );
+        let (change, d) = d_of("x2-dfac-2k", Axis::Roll);
+        let rest: Vec<f64> = d.iter().zip(&change).map(|(d, c)| d - 10.0 * c).collect();
+        let (sine, cosine) = parts_at(&rest[1..], 180.0, 2000.0);
+        assert!((sine.hypot(cosine) - 100.0).abs() < 0.5);
+        let (_, d) = d_of("x1-dfac-2k", Axis::Roll);
+        let (sine, cosine) = parts_at(&d, 180.0, 2000.0);
+        assert!((sine.hypot(cosine) - 3.0).abs() < 0.1);
+        // the motors are those of round 19
+        let m1 = web("m1-mnoise-2k").flight;
+        for id in ["y1-mnoise-2k", "y2-mnoise-2k"] {
+            let flight = of(id).flight;
+            assert_eq!(
+                (flight.motor_rpm, flight.motor_levels),
+                (m1.motor_rpm, m1.motor_levels)
+            );
         }
     }
 
