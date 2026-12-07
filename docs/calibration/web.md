@@ -427,10 +427,25 @@ same to the last digit.
 
 ### Saved, not compared
 
-- The main window at its four smoothing levels (W2 found the rule).
 - The factor of "D term raw", the motor noise column's level and
   "D term (unfilt)" were not asked again: the logs at hand have said what
   they can.
+
+### Found in the saved run afterwards (2026-12-07): the main window
+
+The lines of the main window are thinned for the screen, but every point
+drawn is a sample of the log at its own time. At "Off" and at the four
+smoothing levels the 132 lines of two logs (gyro, setpoint, throttle and
+the four motors, three axes) agree with the rule of W2 to 7·10⁻⁶ (the
+page keeps single precision): a centred moving average over 3, 5, 11 and
+21 samples, over the samples that exist at the ends; motors as the logged
+number over 20.
+
+On the pure delay of `t1-plants-2k` (roll: the gyro is the setpoint 10 ms
+later) the page reads a sensitivity peak of 5.88 dB at 51.8 Hz; the ideal
+step has 6.02 dB at 50 Hz, and the transform of the page's own mean curve
+gives 5.95 to 6.02 dB in every form tried. An average of the spectrum over
+neighbouring grid points does not explain the difference either.
 
 ### Found in the saved run afterwards (2026-12-06): the PID simulator
 
