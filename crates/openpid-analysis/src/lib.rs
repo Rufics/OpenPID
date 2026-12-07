@@ -14,13 +14,16 @@ pub mod recommend;
 pub mod render;
 pub mod rpm;
 pub mod step;
+pub mod step_performance;
+pub mod step_windows;
 pub mod stft;
 pub mod targets;
 pub mod throttle;
 
 pub use filter_sim::{
-    ChainResponse, FilterFit, FilterOverrides, FilterSimAnalysis, FilterSimOutput, FilterSimParams,
-    PartResponse,
+    ChainResponse, DEFAULT_DELAY_AT_HZ, FilterFit, FilterOverrides, FilterSimAnalysis,
+    FilterSimOutput, FilterSimParams, HarmonicDelay, PartRate, PartResponse, PrintedDelay,
+    RateSource, chain_response, curve_rate,
 };
 pub use fitness::{Check, Fitness, Level as FitnessLevel, check_session};
 pub use motor_noise::{
@@ -31,10 +34,17 @@ pub use openpid_core::analysis::{
 };
 pub use prepare::{Prepared, prepare};
 pub use project::{Project, ProjectSlot};
-pub use psd::{PsdAnalysis, PsdOutput, PsdParams};
+pub use psd::{
+    CURVE_LEVELS, PsdAnalysis, PsdMethod, PsdOutput, PsdParams, curve_db, curve_level_db,
+    curve_transform_len, curve_window,
+};
 pub use recommend::{Finding, FindingStatus, Recommend, RecommendOutput, RecommendParams};
 pub use rpm::{RpmEstimateOutput, RpmEstimateParams, RpmEstimator};
-pub use step::{StepAnalysis, StepMetrics, StepOutput, StepParams, StepSpread};
-pub use stft::{StftAnalysis, StftOutput, StftParams};
+pub use step::{StepAnalysis, StepMethod, StepMetrics, StepOutput, StepParams, StepSpread};
+pub use step_performance::StepPerformance;
+pub use stft::{FreqSmoothing, StftAnalysis, StftOutput, StftParams, TimeSmoothing};
 pub use targets::{StepTargets, TargetPreset, Verdict, VerdictLevel, verdicts};
-pub use throttle::{RpmOverlay, ThrottleHeatmap, ThrottleHeatmapOutput, ThrottleHeatmapParams};
+pub use throttle::{
+    RpmOverlay, Smoothing as ThrottleSmoothing, ThrottleHeatmap, ThrottleHeatmapOutput,
+    ThrottleHeatmapParams,
+};

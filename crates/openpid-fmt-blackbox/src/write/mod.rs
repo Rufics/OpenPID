@@ -51,7 +51,7 @@ use fields::Layout;
 use frames::References;
 use openpid_core::modes::{FlightMode, modes_at};
 use openpid_core::session::{AuxRow, AuxTable, Event, EventKind};
-use openpid_core::settings::LoopRates;
+use openpid_core::settings::{GyroFilterLayout, LoopRates};
 use openpid_core::{
     Axis, ChannelId, FirmwareInfo, FirmwareVendor, FlightSession, GyroStage, Origin,
 };
@@ -143,6 +143,9 @@ pub fn typical_rates(log_hz: f64) -> LoopRates {
         gyro_hz: Some(gyro_hz),
         pid_hz: Some(pid_hz),
         log_hz: Some(log_hz),
+        // the writer's craft runs a current Betaflight, whose gyro filters
+        // behind the second low-pass run in the PID loop
+        gyro_filter_layout: GyroFilterLayout::PidLoopAfterLowpass2,
     }
 }
 
@@ -995,6 +998,7 @@ mod tests {
             gyro_hz: Some(gyro_hz),
             pid_hz: Some(pid_hz),
             log_hz: Some(log_hz),
+            ..LoopRates::default()
         }
     }
 
