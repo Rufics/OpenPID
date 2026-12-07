@@ -3,7 +3,7 @@
 
 use openpid_analysis::{
     Analysis, AnalysisCtx, AnalysisError, Epoch, PsdAnalysis, PsdParams, RpmEstimateParams,
-    RpmEstimator, StepAnalysis, StepParams, StftAnalysis, StftParams, ThrottleHeatmap,
+    RpmEstimator, StepAnalysis, StepMethod, StepParams, StftAnalysis, StftParams, ThrottleHeatmap,
     ThrottleHeatmapParams,
 };
 use openpid_core::{Axis, ChannelId, GyroStage, LogFormat, OpenOptions};
@@ -50,6 +50,7 @@ fn step_response_of_a_real_flight() {
                 &ctx,
                 &StepParams {
                     axis,
+                    method: StepMethod::Wiener,
                     min_input: GENTLE,
                     ..Default::default()
                 },
@@ -99,6 +100,7 @@ fn step_response_of_a_real_flight() {
         .run(
             &ctx,
             &StepParams {
+                method: StepMethod::Wiener,
                 min_input: GENTLE,
                 ..Default::default()
             },
@@ -158,10 +160,24 @@ fn spectra_of_a_real_flight() {
             },
         )
         .unwrap();
-    assert_eq!(hm.grid.x.len(), 101);
+    assert_eq!(hm.grid.x.len(), 100);
+    assert_eq!(hm.counts.len(), 100);
     assert_eq!(hm.grid.z.len(), hm.grid.x.len() * hm.grid.y.len());
-    assert!(hm.counts.iter().sum::<usize>() > 0);
+    assert_eq!(hm.grid_db.z.len(), hm.grid.z.len());
+    // a segment is in three columns (fewer at the ends of the range)
+    let held = hm.counts.iter().sum::<usize>();
+    assert!(held > 2 * hm.segments && held <= 3 * hm.segments, "{held}");
     assert!(hm.grid.z.iter().all(|v| v.is_finite() && *v >= 0.0));
+    assert!(hm.grid_db.z.iter().all(|v| v.is_finite()));
+    // rows to half the log rate, on the grid of the zero-padded transform
+    let top = hm.grid.y.last().copied().unwrap();
+    assert!((top - hm.fs / 2.0).abs() < 1e-9);
+    assert_eq!(hm.nfft, hm.nperseg.next_power_of_two());
+    assert_eq!(hm.grid.y.len(), hm.nfft / 2 + 1);
+    assert!(hm.peak >= hm.mean && hm.mean > 0.0);
+    // (a quiet gyro lies under the −40 dB of an empty column, so the decibel
+    // mean has no lower bound there)
+    assert!(hm.peak_db >= hm.mean_db && hm.mean_db.is_finite());
 
     let st = StftAnalysis
         .run(
@@ -172,9 +188,18 @@ fn spectra_of_a_real_flight() {
             },
         )
         .unwrap();
+    // segments of 0.3 s, a tenth of a segment apart, zero-padded to the next
+    // power of two, the rows to half the log rate, every cell a finite
+    // number of decibels
     assert!(st.grid.x.len() > 50);
-    assert!(st.grid.y.last().copied().unwrap() <= 1000.0);
+    assert_eq!(st.nperseg, (0.3 * st.fs).round() as usize);
+    assert_eq!(st.hop * 10, st.nperseg);
+    assert_eq!(st.nfft, st.nperseg.next_power_of_two());
+    assert_eq!(st.grid.y.len(), st.nfft / 2 + 1);
+    assert!((st.grid.y.last().copied().unwrap() - st.fs / 2.0).abs() < 1e-6);
     assert_eq!(st.grid.z.len(), st.grid.x.len() * st.grid.y.len());
+    assert!(st.grid.z.iter().all(|v| v.is_finite() && *v > -150.0));
+    assert!(st.grid.x.windows(2).all(|w| w[1] > w[0]));
 }
 
 #[test]
@@ -353,7 +378,7 @@ fn fitness_of_the_real_logs() {
     let f = check_session(&log.sessions[0]);
     assert_eq!(f.overall, FitnessLevel::Ok, "{f:?}");
     for id in [
-        "rate", "duration", "raw_gyro", "erpm", "frames", "gaps", "sticks",
+        "rate", "duration", "raw_gyro", "erpm", "frames", "gaps", "clock", "sticks",
     ] {
         assert_eq!(f.level(id), FitnessLevel::Ok, "{id}: {:?}", f.check(id));
     }
@@ -391,6 +416,7 @@ fn verdicts_of_the_real_logs() {
                 &ctx,
                 &StepParams {
                     axis,
+                    method: StepMethod::Wiener,
                     min_input,
                     ..Default::default()
                 },
@@ -533,22 +559,77 @@ fn step_response_matches_the_reference_tool() {
                 end_s: len_s - 1.0,
             }),
         };
+        // the division, OpenPID's default, is what the reference tool
+        // computes: on these flown logs it takes the same windows to one
+        // and reads the peak and the latency as the reference does (the logs
+        // run at 997 and 1013 Hz; OpenPID puts them on an even 1 kHz grid).
+        // The reference numbers are of version 0.9, which had no distance
+        // to the median: it is left out here
         let out = StepAnalysis.run(
+            &ctx,
+            &StepParams {
+                axis,
+                dist_to_median: false,
+                ..Default::default()
+            },
+        );
+        let web = StepAnalysis.run(
             &ctx,
             &StepParams {
                 axis,
                 ..Default::default()
             },
         );
+        let wiener = StepAnalysis.run(
+            &ctx,
+            &StepParams {
+                axis,
+                method: StepMethod::Wiener,
+                ..Default::default()
+            },
+        );
         let Some((n, peak, latency)) = reference else {
-            assert!(
-                matches!(out, Err(AnalysisError::NotEnoughData(_))),
-                "{name} {axis:?}: the reference has insufficient data, we have {:?}",
-                out.map(|o| o.windows_used)
-            );
+            for out in [out, web, wiener] {
+                assert!(
+                    matches!(out, Err(AnalysisError::NotEnoughData(_))),
+                    "{name} {axis:?}: the reference has insufficient data, we have {:?}",
+                    out.map(|o| o.windows_used)
+                );
+            }
             continue;
         };
         let out = out.unwrap();
+        assert_eq!(out.method, StepMethod::Division);
+        let ours_peak = out.spread.peak_mean;
+        // the reference numbers are of version 0.9 of the tool, whose
+        // windows were 0.1 s apart; since 0.94 they are 0.05 s apart, and
+        // so are ours: twice the windows, and the web edition's one more
+        // at the end of the stretch
+        assert!(
+            out.windows_used.abs_diff(2 * n) <= 4,
+            "{name} {axis:?}: {} windows, twice the reference's {n}",
+            out.windows_used
+        );
+        assert!(
+            (ours_peak - peak).abs() <= 0.015,
+            "{name} {axis:?}: peak {ours_peak:.3}, reference {peak}"
+        );
+        let ours_latency = out.spread.half_ms_mean;
+        assert!(
+            (ours_latency - latency).abs() <= 0.5,
+            "{name} {axis:?}: SR latency {ours_latency:.2} ms, reference {latency}"
+        );
+        // the distance to the median leaves out the windows that settle
+        // far from the others: on these flights 0 … 8 of 26 … 160
+        let web = web.unwrap();
+        assert!(
+            web.windows_used <= out.windows_used && web.windows_used * 2 >= out.windows_used,
+            "{name} {axis:?}: {} windows near the median of {}",
+            web.windows_used,
+            out.windows_used
+        );
+        // the former estimate on the same logs: near, not the same
+        let out = wiener.unwrap();
         let ours_peak = out.mean.iter().copied().fold(f64::MIN, f64::max);
         let half = out.mean.iter().position(|v| *v >= 0.5).unwrap();
         let ours_latency = out.time_ms[half];

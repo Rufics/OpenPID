@@ -42,6 +42,7 @@ checks (thresholds are constants with comments):
 | `erpm` | `motor_rpm.*` present | missing, but the estimator exists | — | "set dshot_telemetry = ON, blackbox log motor rpm" |
 | `frames` | corrupt < 0.5 % | 0.5–5 % | > 5 % | "check SD card / flash speed" |
 | `gaps` | 0 | ≤ 3 | > 3 or > 1 s | — |
+| `clock` | the median step within 1 % of the header's rate and ≤ 1 % of the frames missing | otherwise | — | "OpenPID places the samples by their time stamps; a tool that takes them by the header's rate shows other frequencies and levels" (decision D-013 of the calibration) |
 | `sticks` | ≥ 10 step windows on roll and pitch | 5–9 | < 5 | "fly sharper stick inputs for step response" |
 | `throttle` | ≥ 50 % of the throttle bins with ≥ 3 segments | 25–50 % | < 25 % | "vary throttle through the range" |
 | `debug_mode` | known | — | — | informational: what is in debug[0..7] |
@@ -90,6 +91,8 @@ S (≈ 1–1½ days).
 - CLI: `openpid info` prints the `fitness` block, `--json` adds `fitness` to the session.
 - Deviations from the threshold table after checking against real logs:
   `rate` Ok from **950 Hz** (1 kHz with jitter logs 997 Hz); `throttle` counts
-  the coverage with a ±3 % throttle window, as the heatmap does, Ok from **30 %**
+  the coverage with a ±3 % throttle window, as the heatmap did then (the map
+  has since been computed as the reference tool computes its own, DESIGN
+  §6.4; the check keeps its own count), Ok from **30 %**
   and Warn from 10 % (a 40 s freestyle log covers ~30 % of the range, not 50 %);
   the dots became the ASCII markers `[ok] [!] [x]` (the egui font lacks the glyphs).

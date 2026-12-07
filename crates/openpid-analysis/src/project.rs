@@ -89,6 +89,11 @@ pub struct Project {
     pub heatmap_link: bool,
     /// Throttle bins with fewer segments are greyed out.
     pub min_segments: usize,
+    /// Freq × throttle: the view below 100 Hz (decision D-015), off in a
+    /// project that does not have it.
+    pub throttle_below_100: bool,
+    /// Freq × throttle: the two frequency limits of that view, Hz.
+    pub throttle_freq_lims: (f64, f64),
     /// Channels the log viewer shows besides its quantities ("Other channels").
     pub viewer_channels: Vec<ChannelId>,
 }
@@ -106,7 +111,12 @@ impl Default for Project {
             touch_mode: false,
             axis: Axis::Roll,
             step: StepParams::default(),
-            psd: PsdParams::default(),
+            // decisions D-001 and D-015: the Spectrum tab and `run psd` draw
+            // the reference tool's curve unless the density is asked for
+            psd: PsdParams {
+                method: crate::psd::PsdMethod::Curve,
+                ..PsdParams::default()
+            },
             throttle: ThrottleHeatmapParams::default(),
             stft: StftParams::default(),
             filter_sim: FilterSimParams::default(),
@@ -118,6 +128,8 @@ impl Default for Project {
             heatmap_max: 0.0,
             heatmap_link: true,
             min_segments: 3,
+            throttle_below_100: false,
+            throttle_freq_lims: crate::throttle::FREQ_LIMS,
             viewer_channels: Vec::new(),
         }
     }
@@ -206,6 +218,8 @@ mod tests {
         });
         p.step.cutoff_hz = 33.0;
         p.tab = "step".into();
+        p.throttle_below_100 = true;
+        p.throttle_freq_lims = (10.0, 80.0);
         assert_eq!(p.slots[0].path, PathBuf::from("logs").join("a.bbl"));
         assert_eq!(
             Project::resolve(&file, &p.slots[0].path),
@@ -228,6 +242,41 @@ mod tests {
         let loaded = Project::load(&file).unwrap();
         assert_eq!(loaded.tab, "spectrum");
         assert_eq!(loaded.step, StepParams::default());
+        // a project without the view below 100 Hz opens with it off
+        assert!(!loaded.throttle_below_100);
+        assert_eq!(loaded.throttle_freq_lims, crate::throttle::FREQ_LIMS);
+        // a project saved before the map of frequency against time followed
+        // the reference tool: its segment, hop and window are ignored, the
+        // two lists come up at their defaults (frequency "medium", time
+        // "max"), and its frequency bound stays
+        std::fs::write(
+            &file,
+            r#"{"version":2,"stft":{"channel":{"gyro":{"axis":"pitch","stage":"raw"}},
+                "segment_s":0.2,"hop":0.25,"window":"hann","max_hz":1000.0}}"#,
+        )
+        .unwrap();
+        let old = Project::load(&file).unwrap();
+        assert_eq!(
+            old.stft,
+            StftParams {
+                channel: ChannelId::Gyro {
+                    axis: Axis::Pitch,
+                    stage: GyroStage::Raw,
+                },
+                smooth_freq: crate::FreqSmoothing::Medium,
+                smooth_time: crate::TimeSmoothing::Max,
+                max_hz: Some(1000.0),
+            }
+        );
+        // and one saved now comes back with its levels
+        let mut now = Project::default();
+        now.stft.smooth_freq = crate::FreqSmoothing::High;
+        now.stft.smooth_time = crate::TimeSmoothing::Low;
+        now.save(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains(r#""smooth_freq": "high""#), "{text}");
+        assert!(text.contains(r#""smooth_time": "low""#), "{text}");
+        assert_eq!(Project::load(&file).unwrap(), now);
         std::fs::write(&file, r#"{"version":99}"#).unwrap();
         assert!(Project::load(&file).unwrap_err().contains("newer"));
         std::fs::write(&file, "nope").unwrap();

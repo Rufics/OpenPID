@@ -241,7 +241,12 @@ impl Default for Tools {
         Tools {
             axis: Axis::Roll,
             step: StepParams::default(),
-            psd: PsdParams::default(),
+            // decisions D-001 and D-015: the Spectrum tab draws the curve of
+            // the reference tool's web edition unless the density is asked for
+            psd: PsdParams {
+                method: openpid_analysis::PsdMethod::Curve,
+                ..PsdParams::default()
+            },
             throttle: ThrottleHeatmapParams::default(),
             stft: StftParams::default(),
             filter_sim: FilterSimParams::default(),
@@ -316,6 +321,9 @@ pub struct App {
     pub anchors: HashMap<&'static str, egui::Rect>,
     /// The plots of the current frame by name (`probe.rs`).
     pub probes: crate::probe::Probes,
+    /// The web addresses the user asked to open, oldest first: a test reads
+    /// them, where no browser is started.
+    pub browsed: Vec<String>,
     /// Persisted preferences (Settings tab).
     pub prefs: Prefs,
     /// Where `prefs` are saved; `None` = no config directory, keep them for the session.
@@ -416,6 +424,7 @@ impl App {
             auto_tour: true,
             anchors: HashMap::new(),
             probes: crate::probe::Probes::default(),
+            browsed: Vec::new(),
             prefs,
             prefs_path,
             theme_applied: None,
@@ -727,6 +736,8 @@ impl App {
             heatmap_max: t.heatmap_max,
             heatmap_link: t.heatmap_link,
             min_segments: t.min_segments,
+            throttle_below_100: t.throttle_display.below_100,
+            throttle_freq_lims: t.throttle_display.freq_lims,
             viewer_channels: t.viewer_channels.clone(),
             ..Project::default()
         }
@@ -758,12 +769,18 @@ impl App {
             heatmap_link: p.heatmap_link,
             min_segments: p.min_segments,
             viewer_channels: p.viewer_channels.clone(),
-            // display options are the viewer's, not the project's
+            // display options are the viewer's, not the project's, but for
+            // the view below 100 Hz of the throttle maps, which changes the
+            // printed numbers
             log_display: self.tools.log_display.clone(),
             axis_focus: self.tools.axis_focus,
             step_display: self.tools.step_display.clone(),
             spectrum_display: self.tools.spectrum_display.clone(),
-            throttle_display: self.tools.throttle_display.clone(),
+            throttle_display: crate::throttle_tab::ThrottleDisplay {
+                below_100: p.throttle_below_100,
+                freq_lims: p.throttle_freq_lims,
+                ..self.tools.throttle_display.clone()
+            },
             time_display: self.tools.time_display.clone(),
             advice_display: self.tools.advice_display.clone(),
             setup_display: self.tools.setup_display.clone(),
