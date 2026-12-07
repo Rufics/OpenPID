@@ -39,6 +39,7 @@ fn rates(gyro_hz: f64, pid_hz: f64, log_hz: f64) -> LoopRates {
         gyro_hz: Some(gyro_hz),
         pid_hz: Some(pid_hz),
         log_hz: Some(log_hz),
+        ..LoopRates::default()
     }
 }
 
@@ -1209,6 +1210,9 @@ fn the_settings_are_written_under_the_names_of_each_release() {
         let (d, e) = (&read.dterm_filters, &wrote.dterm_filters);
         assert_eq!(cut(&d.lowpass1), cut(&e.lowpass1), "{name}");
         assert!(d.lowpass2.is_none(), "{name}");
-        assert_eq!(read.loop_rates, wrote.loop_rates, "{name}");
+        // the rates are written; which loop the gyro filters run in is not a
+        // header line, a reader takes it from the firmware and its version
+        let rates = |r: &LoopRates| (r.gyro_hz, r.pid_hz, r.log_hz);
+        assert_eq!(rates(&read.loop_rates), rates(&wrote.loop_rates), "{name}");
     }
 }
